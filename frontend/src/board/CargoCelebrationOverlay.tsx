@@ -193,7 +193,7 @@ const CelebrationCanvas: React.FC<{ mode: 'created' | 'closed' }> = ({ mode }) =
 };
 
 export const CargoCelebrationOverlay: React.FC<CargoCelebrationOverlayProps> = ({ event }) => {
-  const [remainingSec, setRemainingSec] = useState(10);
+  const [remainingSec, setRemainingSec] = useState(20);
 
   useEffect(() => {
     if (!event) return;

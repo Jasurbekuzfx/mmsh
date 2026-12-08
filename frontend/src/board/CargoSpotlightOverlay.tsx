@@ -9,7 +9,7 @@ interface CargoSpotlightOverlayProps {
 }
 
 export const CargoSpotlightOverlay: React.FC<CargoSpotlightOverlayProps> = ({ spotlight }) => {
-  const [remainingSec, setRemainingSec] = useState(10);
+  const [remainingSec, setRemainingSec] = useState(20);
 
   useEffect(() => {
     if (!spotlight) return;

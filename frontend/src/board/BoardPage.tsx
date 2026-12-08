@@ -207,7 +207,7 @@ export const BoardPage: React.FC = () => {
             weight: cargo.weight,
             price: cargo.price,
             startedAt: Date.now(),
-            durationMs: 10_000,
+            durationMs: 20_000,
           },
         ]);
       }
@@ -264,7 +264,7 @@ export const BoardPage: React.FC = () => {
                   origin,
                   destination,
                   startedAt: Date.now(),
-                  durationMs: 10_000,
+                  durationMs: 20_000,
                 },
               ]);
             }

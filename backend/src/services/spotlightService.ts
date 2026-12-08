@@ -2,7 +2,7 @@ import { CargoStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { emitEvent, getPrimaryBoardSocketId, SOCKET_EVENTS } from './socket';
 
-export const SPOTLIGHT_DURATION_MS = 10_000;
+export const SPOTLIGHT_DURATION_MS = 20_000;
 export const SPOTLIGHT_COOLDOWN_MS = 60_000;
 const QUEUE_ENTRY_TTL_MS = 3 * 60_000; // Expire queued requests older than 3 minutes
 const TOTAL_SPOTLIGHT_VOICES = 8; // voice-01.mp3 .. voice-08.mp3 (bump to 10 when 09 & 10 are uploaded)

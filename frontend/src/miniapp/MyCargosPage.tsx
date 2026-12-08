@@ -286,7 +286,7 @@ export const MyCargosPage: React.FC = () => {
         title="🔔 Doskada eslatish"
         description={
           spotlightTarget
-            ? `Yukingiz (${spotlightTarget.code}: ${spotlightTarget.origin} → ${spotlightTarget.destination}) doskada 10 soniya davomida ko‘rsatiladi.`
+            ? `Yukingiz (${spotlightTarget.code}: ${spotlightTarget.origin} → ${spotlightTarget.destination}) doskada 20 soniya davomida ko‘rsatiladi.`
             : ''
         }
         confirmLabel="Ha, eslatish"

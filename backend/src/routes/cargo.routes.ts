@@ -492,7 +492,7 @@ router.post('/:id/spotlight', authenticate, async (req: AuthRequest, res: Respon
       ...result,
       message:
         result.status === 'started'
-          ? 'Yukingiz doskada 10 soniya davomida ko‘rsatilmoqda!'
+          ? 'Yukingiz doskada 20 soniya davomida ko‘rsatilmoqda!'
           : result.status === 'queued'
             ? `So‘rovingiz navbatga qo‘yildi (#${result.position}). Tez orada doskada ko‘rsatiladi!`
             : 'Ushbu yuk allaqachon doskada ko‘rsatilmoqda yoki navbatda turibdi.',
