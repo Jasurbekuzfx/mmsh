@@ -64,6 +64,7 @@ model Cargo {
   truckType      TruckType
   weight         String
   volume         String
+  price          String?
   loadingDate    DateTime
   phone          String
   notes          String?
@@ -100,6 +101,7 @@ model CargoArchive {
   truckType    TruckType
   weight       String
   volume       String
+  price        String?
   loadingDate  DateTime
   phone        String
   notes        String?

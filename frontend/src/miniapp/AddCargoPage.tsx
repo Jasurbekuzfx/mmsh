@@ -19,6 +19,7 @@ export const AddCargoPage: React.FC = () => {
   const [truckType, setTruckType] = useState<TruckType>('TENT');
   const [weight, setWeight] = useState('');
   const [volume, setVolume] = useState('');
+  const [price, setPrice] = useState('');
   const [loadingDate, setLoadingDate] = useState(new Date().toISOString().slice(0, 10));
   const [phone, setPhone] = useState(user?.phone || '+998');
   const [notes, setNotes] = useState('');
@@ -50,6 +51,7 @@ export const AddCargoPage: React.FC = () => {
           truckType,
           weight,
           volume,
+          price: price.trim() || null,
           loadingDate,
           phone,
           notes: notes || null,
@@ -219,11 +221,25 @@ export const AddCargoPage: React.FC = () => {
           </div>
         </div>
 
-        {/* 8 & 9. Yuklash sanasi / Telefon raqami */}
+        {/* 8. Narxi */}
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-[#17143D]">
+            8. Narxi (ixtiyoriy)
+          </label>
+          <input
+            type="text"
+            placeholder="Masalan: $3 200 yoki Kelishiladi"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            className="venus-input"
+          />
+        </div>
+
+        {/* 9 & 10. Yuklash sanasi / Telefon raqami */}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#17143D]">
-              8. Yuklash sanasi *
+              9. Yuklash sanasi *
             </label>
             <input
               type="date"
@@ -235,7 +251,7 @@ export const AddCargoPage: React.FC = () => {
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#17143D]">
-              9. Telefon raqami *
+              10. Telefon raqami *
             </label>
             <input
               type="tel"
@@ -248,10 +264,10 @@ export const AddCargoPage: React.FC = () => {
           </div>
         </div>
 
-        {/* 10. Qo'shimcha izoh */}
+        {/* 11. Qo'shimcha izoh */}
         <div>
           <label className="mb-1 block text-xs font-semibold text-[#17143D]">
-            10. Qo‘shimcha izoh
+            11. Qo‘shimcha izoh
           </label>
           <textarea
             rows={2}

@@ -181,7 +181,7 @@ export function startTelegramBot(): void {
 
     const lines = recentArchive.map(
       (item, idx) =>
-        `${idx + 1}. *${item.cargoCode}* | ${item.origin} → ${item.destination} (${item.truckType}, ${item.weight})`
+        `${idx + 1}. *${item.cargoCode}* | ${item.origin} → ${item.destination} (${item.truckType}, ${item.weight}${item.price ? `, 💰 ${item.price}` : ''})`
     );
 
     await ctx.reply(

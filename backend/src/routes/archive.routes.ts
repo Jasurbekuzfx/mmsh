@@ -112,6 +112,7 @@ router.get('/export', authenticate, requireAdmin, async (req: AuthRequest, res: 
       'Mashina turi': item.truckType,
       'Og‘irligi': item.weight,
       'Hajmi': item.volume,
+      'Narxi': item.price || 'Kelishiladi',
       'Telefon': item.phone,
       'Joylashtirgan': item.ownerName,
       'Yopgan': item.closedByName,

@@ -31,6 +31,7 @@ export interface Cargo {
   truckType: TruckType;
   weight: string;
   volume: string;
+  price?: string | null;
   loadingDate: string;
   phone: string;
   notes?: string | null;
@@ -64,6 +65,7 @@ export interface CargoArchiveItem {
   truckType: TruckType;
   weight: string;
   volume: string;
+  price?: string | null;
   loadingDate: string;
   phone: string;
   notes?: string | null;

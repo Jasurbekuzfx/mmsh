@@ -116,6 +116,7 @@ export const AdminArchivePage: React.FC = () => {
                 <th className="px-4 py-3.5">Yuk turi</th>
                 <th className="px-4 py-3.5">Mashina turi</th>
                 <th className="px-4 py-3.5">Og‘irligi</th>
+                <th className="px-4 py-3.5">Narxi</th>
                 <th className="px-4 py-3.5">Joylashtirgan</th>
                 <th className="px-4 py-3.5">Joylashtirilgan vaqt</th>
                 <th className="px-4 py-3.5">Yopilgan vaqt</th>
@@ -125,13 +126,13 @@ export const AdminArchivePage: React.FC = () => {
             <tbody className="divide-y divide-[#6335F5]/8">
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-12 text-center text-[#77749A]">
+                  <td colSpan={10} className="px-6 py-12 text-center text-[#77749A]">
                     Yuklanmoqda...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-12 text-center text-[#77749A]">
+                  <td colSpan={10} className="px-6 py-12 text-center text-[#77749A]">
                     Arxivda ma‘lumot topilmadi
                   </td>
                 </tr>
@@ -151,6 +152,9 @@ export const AdminArchivePage: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3.5 font-semibold">{item.weight}</td>
+                      <td className="px-4 py-3.5 font-bold text-emerald-700">
+                        {item.price || 'Kelishiladi'}
+                      </td>
                       <td className="px-4 py-3.5">
                         <p className="font-bold text-[#17143D]">{item.ownerName}</p>
                         <p className="text-[11px] text-[#77749A]">Yopdi: {item.closedByName}</p>

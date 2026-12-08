@@ -23,7 +23,12 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { createSocket, SOCKET_EVENTS } from '../lib/socket';
-import { playNewCargoSound, playReminderSound, unlockAudio } from '../lib/sound';
+import {
+  playCargoClosedSound,
+  playNewCargoSound,
+  playReminderSound,
+  unlockAudio,
+} from '../lib/sound';
 import {
   formatCountdown,
   formatDate,
@@ -40,6 +45,7 @@ import {
   SystemSettings,
 } from '../types';
 import { BrandLogo } from '../components/BrandLogo';
+import { FullscreenCargoGrid } from './FullscreenCargoGrid';
 
 type SortField = 'createdAt' | 'loadingDate' | 'truckType' | 'route';
 
@@ -74,11 +80,20 @@ export const BoardPage: React.FC = () => {
     return () => clearInterval(id);
   }, []);
 
-  // Fullscreen listener
+  // Fullscreen listener (syncs native browser Fullscreen API + ESC key)
   useEffect(() => {
-    const handler = () => setIsFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener('fullscreenchange', handler);
-    return () => document.removeEventListener('fullscreenchange', handler);
+    const handleFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   // Auto-unlock browser Web Audio on first click/tap anywhere on the page
@@ -142,6 +157,9 @@ export const BoardPage: React.FC = () => {
     });
 
     socket.on(SOCKET_EVENTS.CARGO_CLOSED, (payload: { id: string; deleted?: boolean }) => {
+      if (!payload.deleted && localSoundOn) {
+        playCargoClosedSound();
+      }
       queryClient.setQueryData<BoardPayload>(['board-data'], (prev) => {
         if (!prev) return prev;
         const exists = prev.cargos.some((c) => c.id === payload.id);
@@ -204,13 +222,20 @@ export const BoardPage: React.FC = () => {
 
   const toggleFullscreen = async () => {
     try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen();
+      if (!isFullscreen) {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+        setIsFullscreen(true);
       } else {
-        await document.exitFullscreen();
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
+        setIsFullscreen(false);
       }
     } catch {
-      // ignore browser fullscreen denial
+      // Fallback: still toggle fullscreen display mode cleanly if browser blocks native API
+      setIsFullscreen((prev) => !prev);
     }
   };
 
@@ -228,6 +253,7 @@ export const BoardPage: React.FC = () => {
         c.destination.toLowerCase().includes(q) ||
         c.cargoType.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q) ||
+        (c.price || '').toLowerCase().includes(q) ||
         c.phone.toLowerCase().includes(q) ||
         ownerName.includes(q)
       );
@@ -298,7 +324,17 @@ export const BoardPage: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Top Glass Header */}
+      {/* Fullscreen Cargo Display Mode — ONLY active cargo cards, all chrome hidden */}
+      {isFullscreen ? (
+        <FullscreenCargoGrid
+          cargos={data?.cargos || []}
+          recentNewIds={recentNewIds}
+          isLoading={isLoading}
+          onExitFullscreen={toggleFullscreen}
+        />
+      ) : (
+        <>
+          {/* Top Glass Header */}
       <header className="sticky top-0 z-30 border-b border-[#6335F5]/10 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-4 px-5 py-3.5">
           <div className="flex items-center gap-4">
@@ -552,6 +588,7 @@ export const BoardPage: React.FC = () => {
                   <th className="px-4 py-3.5">Yuk turi</th>
                   <th className="px-4 py-3.5">Mashina turi</th>
                   <th className="px-4 py-3.5">Og‘irligi / Hajmi</th>
+                  <th className="px-4 py-3.5">Narxi</th>
                   <th className="px-4 py-3.5">Yuklash sanasi</th>
                   <th className="px-4 py-3.5">Joylashtirgan</th>
                   <th className="px-4 py-3.5">Joylashtirilgan vaqt</th>
@@ -562,13 +599,13 @@ export const BoardPage: React.FC = () => {
               <tbody className="divide-y divide-[#6335F5]/8 text-sm">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={10} className="px-6 py-16 text-center text-[#77749A]">
+                    <td colSpan={11} className="px-6 py-16 text-center text-[#77749A]">
                       Yuklar doskasi yuklanmoqda...
                     </td>
                   </tr>
                 ) : filteredCargos.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="px-6 py-16 text-center">
+                    <td colSpan={11} className="px-6 py-16 text-center">
                       <Package className="mx-auto h-10 w-10 text-[#77749A]/40" />
                       <p className="mt-2 font-bold text-[#17143D]">Aktual yuklar topilmadi</p>
                       <p className="text-xs text-[#77749A]">
@@ -637,6 +674,16 @@ export const BoardPage: React.FC = () => {
                           <td className="whitespace-nowrap px-4 py-4">
                             <p className="font-bold text-[#17143D]">{cargo.weight}</p>
                             <p className="text-xs text-[#77749A]">{cargo.volume}</p>
+                          </td>
+
+                          <td className="whitespace-nowrap px-4 py-4">
+                            {cargo.price ? (
+                              <span className="inline-flex rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-extrabold text-emerald-700">
+                                {cargo.price}
+                              </span>
+                            ) : (
+                              <span className="text-xs font-medium text-[#77749A]">Kelishiladi</span>
+                            )}
                           </td>
 
                           <td className="whitespace-nowrap px-4 py-4 font-semibold text-[#17143D]">
@@ -748,6 +795,8 @@ export const BoardPage: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+        </>
+      )}
     </div>
   );
 };

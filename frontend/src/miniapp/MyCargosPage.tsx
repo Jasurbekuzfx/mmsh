@@ -108,11 +108,16 @@ export const MyCargosPage: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#77749A]">
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#77749A]">
                   <span>{cargo.cargoType}</span>
                   <span>• {cargo.weight}</span>
                   <span>• {cargo.volume}</span>
                   <span>• {formatDate(cargo.loadingDate)}</span>
+                  {cargo.price && (
+                    <span className="rounded-lg bg-emerald-50 px-2 py-0.5 font-extrabold text-emerald-700">
+                      {cargo.price}
+                    </span>
+                  )}
                 </div>
 
                 <div className="mt-4 flex items-center gap-2 border-t border-[#6335F5]/10 pt-3">
@@ -186,6 +191,10 @@ export const MyCargosPage: React.FC = () => {
                 <span className="text-[#77749A]">Yuklash sanasi:</span>
                 <p className="font-bold text-[#17143D]">{formatDate(viewing.loadingDate)}</p>
               </div>
+              <div className="col-span-2">
+                <span className="text-[#77749A]">Narxi:</span>
+                <p className="font-extrabold text-emerald-700">{viewing.price || 'Kelishiladi'}</p>
+              </div>
             </div>
             <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-[#6335F5]">
               <Phone className="h-4 w-4" />
@@ -242,6 +251,7 @@ const EditCargoModal: React.FC<{
   const [truckType, setTruckType] = useState<TruckType>(cargo.truckType);
   const [weight, setWeight] = useState(cargo.weight);
   const [volume, setVolume] = useState(cargo.volume);
+  const [price, setPrice] = useState(cargo.price || '');
   const [loadingDate, setLoadingDate] = useState(cargo.loadingDate.slice(0, 10));
   const [phone, setPhone] = useState(cargo.phone);
   const [notes, setNotes] = useState(cargo.notes || '');
@@ -256,6 +266,7 @@ const EditCargoModal: React.FC<{
       truckType,
       weight,
       volume,
+      price: price.trim() || null,
       loadingDate,
       phone,
       notes: notes || null,
@@ -289,6 +300,7 @@ const EditCargoModal: React.FC<{
           <input value={weight} onChange={(e) => setWeight(e.target.value)} className="venus-input" placeholder="Og'irligi" required />
           <input value={volume} onChange={(e) => setVolume(e.target.value)} className="venus-input" placeholder="Hajmi" required />
         </div>
+        <input value={price} onChange={(e) => setPrice(e.target.value)} className="venus-input" placeholder="Narxi (masalan: $3 200)" />
         <div className="grid grid-cols-2 gap-2">
           <input type="date" value={loadingDate} onChange={(e) => setLoadingDate(e.target.value)} className="venus-input" required />
           <input value={phone} onChange={(e) => setPhone(e.target.value)} className="venus-input" placeholder="Telefon" required />

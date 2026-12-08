@@ -103,6 +103,7 @@ export const AdminCargosPage: React.FC = () => {
                 <th className="px-4 py-3.5">Yuk turi</th>
                 <th className="px-4 py-3.5">Mashina</th>
                 <th className="px-4 py-3.5">Og‘irligi</th>
+                <th className="px-4 py-3.5">Narxi</th>
                 <th className="px-4 py-3.5">Yuklash</th>
                 <th className="px-4 py-3.5">Dispetcher</th>
                 <th className="px-4 py-3.5 text-right">Amallar</th>
@@ -111,13 +112,13 @@ export const AdminCargosPage: React.FC = () => {
             <tbody className="divide-y divide-[#6335F5]/8">
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center text-[#77749A]">
+                  <td colSpan={9} className="px-6 py-12 text-center text-[#77749A]">
                     Yuklanmoqda...
                   </td>
                 </tr>
               ) : cargos.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center text-[#77749A]">
+                  <td colSpan={9} className="px-6 py-12 text-center text-[#77749A]">
                     Aktual yuklar topilmadi
                   </td>
                 </tr>
@@ -144,6 +145,15 @@ export const AdminCargosPage: React.FC = () => {
                       </td>
                       <td className="px-4 py-3.5 text-xs font-bold">
                         {c.weight} / {c.volume}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {c.price ? (
+                          <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700">
+                            {c.price}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-[#77749A]">Kelishiladi</span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-xs font-semibold">
                         <div>{formatDate(c.loadingDate)}</div>
@@ -242,6 +252,7 @@ const AdminEditCargoModal: React.FC<{
   const [truckType, setTruckType] = useState<TruckType>(cargo.truckType);
   const [weight, setWeight] = useState(cargo.weight);
   const [volume, setVolume] = useState(cargo.volume);
+  const [price, setPrice] = useState(cargo.price || '');
   const [loadingDate, setLoadingDate] = useState(cargo.loadingDate.slice(0, 10));
   const [phone, setPhone] = useState(cargo.phone);
   const [notes, setNotes] = useState(cargo.notes || '');
@@ -259,6 +270,7 @@ const AdminEditCargoModal: React.FC<{
             truckType,
             weight,
             volume,
+            price: price.trim() || null,
             loadingDate,
             phone,
             notes: notes || null,
@@ -289,6 +301,7 @@ const AdminEditCargoModal: React.FC<{
           <input value={weight} onChange={(e) => setWeight(e.target.value)} className="venus-input" required />
           <input value={volume} onChange={(e) => setVolume(e.target.value)} className="venus-input" required />
         </div>
+        <input value={price} onChange={(e) => setPrice(e.target.value)} className="venus-input" placeholder="Narxi (masalan: $3 200)" />
         <div className="grid grid-cols-2 gap-3">
           <input type="date" value={loadingDate} onChange={(e) => setLoadingDate(e.target.value)} className="venus-input" required />
           <input value={phone} onChange={(e) => setPhone(e.target.value)} className="venus-input" required />

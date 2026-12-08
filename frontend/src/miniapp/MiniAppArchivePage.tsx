@@ -111,6 +111,7 @@ export const MiniAppArchivePage: React.FC = () => {
                 </div>
                 <p className="mt-1 text-xs text-[#77749A]">
                   {item.cargoType} • {item.weight} • {item.ownerName}
+                  {item.price ? ` • ${item.price}` : ''}
                 </p>
                 <div className="mt-2.5 flex items-center justify-between border-t border-[#6335F5]/10 pt-2 text-[11px] text-[#77749A]">
                   <span>Yopilgan: {formatDateTime(item.closedAt)}</span>
