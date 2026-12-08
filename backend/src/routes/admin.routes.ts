@@ -5,6 +5,7 @@ import { CargoStatus, UserRole } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { authenticate, AuthRequest, requireAdmin } from '../middleware/auth';
 import { logAudit } from '../lib/audit';
+import { testTelegramGroup } from '../services/telegramGroupService';
 
 const router = Router();
 
@@ -314,6 +315,175 @@ router.get('/audit-logs', async (req: AuthRequest, res: Response) => {
   } catch (err) {
     console.error('[Admin] Audit logs error:', err);
     res.status(500).json({ error: 'Audit jurnallarini olishda xatolik' });
+  }
+});
+
+// ── Telegram Groups Auto-Posting Management ──────────────────────────────
+
+const createTelegramGroupSchema = z.object({
+  name: z.string().min(2, 'Guruh nomi kamida 2 belgi bo‘lishi kerak'),
+  chatId: z.string().min(3, 'Chat ID kiritilishi shart'),
+  isActive: z.boolean().optional().default(true),
+  autoPostEnabled: z.boolean().optional().default(true),
+});
+
+const updateTelegramGroupSchema = z.object({
+  name: z.string().min(2).optional(),
+  chatId: z.string().min(3).optional(),
+  isActive: z.boolean().optional(),
+  autoPostEnabled: z.boolean().optional(),
+});
+
+// GET /api/admin/telegram-groups
+router.get('/telegram-groups', async (_req: AuthRequest, res: Response) => {
+  try {
+    const groups = await prisma.telegramGroup.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        _count: { select: { messages: true } },
+      },
+    });
+    res.json({ groups });
+  } catch (err) {
+    console.error('[Admin] List telegram groups error:', err);
+    res.status(500).json({ error: 'Telegram guruhlarni olishda xatolik' });
+  }
+});
+
+// POST /api/admin/telegram-groups
+router.post('/telegram-groups', async (req: AuthRequest, res: Response) => {
+  try {
+    const parsed = createTelegramGroupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'Guruh ma‘lumotlari noto‘g‘ri',
+        details: parsed.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    const group = await prisma.telegramGroup.create({
+      data: {
+        name: parsed.data.name.trim(),
+        chatId: parsed.data.chatId.trim(),
+        isActive: parsed.data.isActive,
+        autoPostEnabled: parsed.data.autoPostEnabled,
+      },
+    });
+
+    await logAudit({
+      actorId: req.user!.id,
+      actorName: `${req.user!.firstName} ${req.user!.lastName ?? ''}`.trim(),
+      action: 'TELEGRAM_GROUP_CREATED',
+      entityType: 'TelegramGroup',
+      entityId: group.id,
+      details: { name: group.name, chatId: group.chatId },
+      ipAddress: req.ip,
+    });
+
+    res.status(201).json({ group });
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'P2002') {
+      res.status(409).json({ error: 'Ushbu Chat ID allaqachon ro‘yxatga qo‘shilgan' });
+      return;
+    }
+    console.error('[Admin] Create telegram group error:', err);
+    res.status(500).json({ error: 'Telegram guruh qo‘shishda xatolik' });
+  }
+});
+
+// PATCH /api/admin/telegram-groups/:id
+router.patch('/telegram-groups/:id', async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const parsed = updateTelegramGroupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Ma‘lumotlar noto‘g‘ri' });
+      return;
+    }
+
+    const updateData: Record<string, unknown> = { ...parsed.data };
+    if (parsed.data.name) updateData.name = parsed.data.name.trim();
+    if (parsed.data.chatId) updateData.chatId = parsed.data.chatId.trim();
+
+    const group = await prisma.telegramGroup.update({
+      where: { id },
+      data: updateData,
+    });
+
+    await logAudit({
+      actorId: req.user!.id,
+      actorName: `${req.user!.firstName} ${req.user!.lastName ?? ''}`.trim(),
+      action: 'TELEGRAM_GROUP_UPDATED',
+      entityType: 'TelegramGroup',
+      entityId: group.id,
+      details: parsed.data,
+      ipAddress: req.ip,
+    });
+
+    res.json({ group });
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'P2002') {
+      res.status(409).json({ error: 'Bu Chat ID boshqa guruhda ishlatilmoqda' });
+      return;
+    }
+    console.error('[Admin] Update telegram group error:', err);
+    res.status(500).json({ error: 'Guruhni yangilashda xatolik' });
+  }
+});
+
+// DELETE /api/admin/telegram-groups/:id
+router.delete('/telegram-groups/:id', async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const deleted = await prisma.telegramGroup.delete({ where: { id } });
+
+    await logAudit({
+      actorId: req.user!.id,
+      actorName: `${req.user!.firstName} ${req.user!.lastName ?? ''}`.trim(),
+      action: 'TELEGRAM_GROUP_DELETED',
+      entityType: 'TelegramGroup',
+      entityId: deleted.id,
+      details: { name: deleted.name, chatId: deleted.chatId },
+      ipAddress: req.ip,
+    });
+
+    res.json({ deleted: true, id: deleted.id });
+  } catch (err) {
+    console.error('[Admin] Delete telegram group error:', err);
+    res.status(500).json({ error: 'Guruhni o‘chirishda xatolik' });
+  }
+});
+
+// POST /api/admin/telegram-groups/:id/test
+router.post('/telegram-groups/:id/test', async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const result = await testTelegramGroup(id);
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    console.error('[Admin] Test telegram group error:', err);
+    res.status(500).json({ ok: false, error: 'Test xabar yuborishda xatolik' });
+  }
+});
+
+// GET /api/admin/telegram-messages — Recent group post & close-edit logs (including any Telegram errors)
+router.get('/telegram-messages', async (_req: AuthRequest, res: Response) => {
+  try {
+    const messages = await prisma.cargoTelegramMessage.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        cargo: { select: { code: true, origin: true, destination: true, status: true } },
+        group: { select: { name: true } },
+      },
+    });
+    res.json({ messages });
+  } catch (err) {
+    console.error('[Admin] List telegram messages error:', err);
+    res.status(500).json({ error: 'Telegram xabarlar tarixini olishda xatolik' });
   }
 });
 

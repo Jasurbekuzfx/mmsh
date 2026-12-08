@@ -30,6 +30,13 @@ enum ReminderMode {
   URGENT_ONLY
 }
 
+enum TelegramMessageStatus {
+  PENDING
+  SENT
+  FAILED
+  CLOSED
+}
+
 model User {
   id           String    @id @default(cuid())
   telegramId   String?   @unique
@@ -79,8 +86,9 @@ model Cargo {
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
-  archive        CargoArchive?
-  reminderLogs   ReminderLog[]
+  archive          CargoArchive?
+  reminderLogs     ReminderLog[]
+  telegramMessages CargoTelegramMessage[]
 
   @@index([status])
   @@index([ownerId])
@@ -164,4 +172,42 @@ model AuditLog {
   @@index([createdAt])
   @@index([action])
   @@index([actorId])
+}
+
+model TelegramGroup {
+  id              String    @id @default(cuid())
+  name            String
+  chatId          String    @unique
+  isActive        Boolean   @default(true)
+  autoPostEnabled Boolean   @default(true)
+  lastTestAt      DateTime?
+  lastTestStatus  String?
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  messages        CargoTelegramMessage[]
+
+  @@index([isActive, autoPostEnabled])
+}
+
+model CargoTelegramMessage {
+  id        String                @id @default(cuid())
+  cargoId   String
+  cargo     Cargo                 @relation(fields: [cargoId], references: [id], onDelete: Cascade)
+  groupId   String?
+  group     TelegramGroup?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  chatId    String
+  messageId Int?
+  status    TelegramMessageStatus @default(PENDING)
+  sentAt    DateTime?
+  closedAt  DateTime?
+  lastError String?
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+
+  @@unique([cargoId, chatId])
+  @@index([cargoId])
+  @@index([status])
+  @@index([createdAt])
 }

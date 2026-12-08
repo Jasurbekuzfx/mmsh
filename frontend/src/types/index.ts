@@ -185,3 +185,39 @@ export interface StatisticsPayload {
     cargoCount: number;
   }>;
 }
+
+export interface TelegramGroupItem {
+  id: string;
+  name: string;
+  chatId: string;
+  isActive: boolean;
+  autoPostEnabled: boolean;
+  lastTestAt?: string | null;
+  lastTestStatus?: string | null;
+  lastError?: string | null;
+  createdAt: string;
+  _count?: {
+    messages: number;
+  };
+}
+
+export interface CargoTelegramMessageItem {
+  id: string;
+  cargoId: string;
+  chatId: string;
+  messageId?: number | null;
+  status: 'PENDING' | 'SENT' | 'FAILED' | 'CLOSED';
+  sentAt?: string | null;
+  closedAt?: string | null;
+  lastError?: string | null;
+  createdAt: string;
+  cargo?: {
+    code: string;
+    origin: string;
+    destination: string;
+    status: CargoStatus;
+  };
+  group?: {
+    name: string;
+  } | null;
+}

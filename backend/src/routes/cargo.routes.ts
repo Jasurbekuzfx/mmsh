@@ -12,6 +12,10 @@ import {
   markUserSpotlightUsed,
   requestCargoSpotlight,
 } from '../services/spotlightService';
+import {
+  markCargoClosedInGroups,
+  postCargoToActiveGroups,
+} from '../services/telegramGroupService';
 import { logAudit } from '../lib/audit';
 
 const router = Router();
@@ -202,6 +206,8 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
     });
 
     emitEvent(SOCKET_EVENTS.CARGO_CREATED, cargo);
+    // Auto-post to active admin-selected Telegram groups (non-blocking, deduplicated)
+    void postCargoToActiveGroups(cargo);
 
     await logAudit({
       actorId: req.user!.id,
@@ -353,6 +359,8 @@ router.post('/:id/close', authenticate, async (req: AuthRequest, res: Response) 
     ]);
 
     cancelSpotlightForCargo(closedCargo.id);
+    // Edit previously sent Telegram group posts with strikethrough & "❌ YUK YOPILDI"
+    void markCargoClosedInGroups(closedCargo);
 
     emitEvent(SOCKET_EVENTS.CARGO_CLOSED, {
       id: closedCargo.id,

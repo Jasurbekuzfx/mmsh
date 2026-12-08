@@ -7,6 +7,7 @@ import {
   LogOut,
   Monitor,
   Package,
+  Send,
   Settings,
   Users,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ const sidebarLinks = [
   { to: '/admin/users', label: 'Foydalanuvchilar', icon: Users },
   { to: '/admin/cargos', label: 'Aktual yuklar', icon: Package },
   { to: '/admin/archive', label: 'Arxiv', icon: Archive },
+  { to: '/admin/telegram-groups', label: 'Telegram guruhlar', icon: Send },
   { to: '/admin/settings', label: 'Eslatma & Sozlamalar', icon: Settings },
   { to: '/admin/statistics', label: 'Statistika & Audit', icon: BarChart3 },
 ];

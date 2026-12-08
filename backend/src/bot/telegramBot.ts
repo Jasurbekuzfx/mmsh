@@ -267,6 +267,10 @@ export function startTelegramBot(): void {
     });
 }
 
+export function getTelegramBot(): Telegraf | null {
+  return botInstance;
+}
+
 export function stopTelegramBot(): void {
   if (botInstance) {
     botInstance.stop('SIGTERM');

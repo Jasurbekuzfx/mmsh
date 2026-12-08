@@ -2,6 +2,7 @@ import { CargoStatus, ReminderMode, SystemSettings } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { emitEvent, SOCKET_EVENTS } from './socket';
 import { logAudit } from '../lib/audit';
+import { markCargoClosedInGroups } from './telegramGroupService';
 
 export const ALLOWED_INTERVALS = [1, 3, 5, 10, 15, 30] as const;
 
@@ -33,7 +34,7 @@ export async function archiveExpiredCargos(): Promise<number> {
     },
     include: {
       owner: {
-        select: { id: true, firstName: true, lastName: true },
+        select: { id: true, firstName: true, lastName: true, username: true, telegramId: true },
       },
       archive: {
         select: { id: true },
@@ -95,6 +96,8 @@ export async function archiveExpiredCargos(): Promise<number> {
         closedByName,
         autoArchived: true,
       });
+
+      void markCargoClosedInGroups(cargo);
 
       await logAudit({
         actorId: null,

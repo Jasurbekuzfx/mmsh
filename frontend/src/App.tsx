@@ -23,6 +23,7 @@ import { AdminCargosPage } from './admin/AdminCargosPage';
 import { AdminArchivePage } from './admin/AdminArchivePage';
 import { AdminSettingsPage } from './admin/AdminSettingsPage';
 import { AdminStatisticsPage } from './admin/AdminStatisticsPage';
+import { AdminTelegramGroupsPage } from './admin/AdminTelegramGroupsPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -75,6 +76,7 @@ export const App: React.FC = () => {
             <Route path="users" element={<AdminUsersPage />} />
             <Route path="cargos" element={<AdminCargosPage />} />
             <Route path="archive" element={<AdminArchivePage />} />
+            <Route path="telegram-groups" element={<AdminTelegramGroupsPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
             <Route path="statistics" element={<AdminStatisticsPage />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
