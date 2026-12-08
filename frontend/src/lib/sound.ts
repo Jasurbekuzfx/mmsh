@@ -10,6 +10,7 @@ const SOUNDS = {
   ringtone: '/sounds/ringtone.m4a',
   cargoCreated: '/sounds/cargo-created.wav',
   cargoClosed: '/sounds/cargo-closed.wav',
+  reminderVoice: '/sounds/reminder-voice.mp3',
 } as const;
 
 type SoundKey = keyof typeof SOUNDS;
@@ -104,10 +105,10 @@ function enqueueSequence(keys: SoundKey[]): Promise<boolean> {
 }
 
 /**
- * Reminder alert sound.
+ * Reminder alert sound: ringtone immediately followed by "Bir qarab qo'y yuklarga..." voice.
  */
 export async function playReminderSound(): Promise<boolean> {
-  return enqueueSequence(['notification']);
+  return enqueueSequence(['ringtone', 'reminderVoice']);
 }
 
 /**

@@ -156,10 +156,12 @@ export const BoardPage: React.FC = () => {
       });
     });
 
-    socket.on(SOCKET_EVENTS.CARGO_CLOSED, (payload: { id: string; deleted?: boolean }) => {
-      if (!payload.deleted && localSoundOn) {
-        playCargoClosedSound();
-      }
+    socket.on(
+      SOCKET_EVENTS.CARGO_CLOSED,
+      (payload: { id: string; deleted?: boolean; autoArchived?: boolean }) => {
+        if (!payload.deleted && !payload.autoArchived && localSoundOn) {
+          playCargoClosedSound();
+        }
       queryClient.setQueryData<BoardPayload>(['board-data'], (prev) => {
         if (!prev) return prev;
         const exists = prev.cargos.some((c) => c.id === payload.id);

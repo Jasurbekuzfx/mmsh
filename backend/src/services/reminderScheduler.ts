@@ -1,11 +1,125 @@
 import { CargoStatus, ReminderMode, SystemSettings } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { emitEvent, SOCKET_EVENTS } from './socket';
+import { logAudit } from '../lib/audit';
 
 export const ALLOWED_INTERVALS = [1, 3, 5, 10, 15, 30] as const;
 
 let schedulerTimer: NodeJS.Timeout | null = null;
 let isTickRunning = false;
+let lastExpiryCheckMs = 0;
+
+/**
+ * Returns the UTC timestamp corresponding to 00:00:00 of today in Uzbekistan (UTC+5).
+ * Any cargo whose loadingDate is strictly before this timestamp has an expired loading date.
+ */
+function getStartOfTodayUzbekistan(): Date {
+  const UZ_OFFSET_MS = 5 * 60 * 60 * 1000;
+  const nowUz = new Date(Date.now() + UZ_OFFSET_MS);
+  nowUz.setUTCHours(0, 0, 0, 0);
+  return new Date(nowUz.getTime() - UZ_OFFSET_MS);
+}
+
+/**
+ * Automatically closes & archives ACTIVE cargos whose loadingDate has passed
+ * without waiting for the owner to manually close them.
+ */
+export async function archiveExpiredCargos(): Promise<number> {
+  const cutoff = getStartOfTodayUzbekistan();
+  const expiredCargos = await prisma.cargo.findMany({
+    where: {
+      status: CargoStatus.ACTIVE,
+      loadingDate: { lt: cutoff },
+    },
+    include: {
+      owner: {
+        select: { id: true, firstName: true, lastName: true },
+      },
+      archive: {
+        select: { id: true },
+      },
+    },
+  });
+
+  if (expiredCargos.length === 0) return 0;
+
+  const now = new Date();
+  let archivedCount = 0;
+
+  for (const cargo of expiredCargos) {
+    try {
+      const ownerName = `${cargo.owner.firstName} ${cargo.owner.lastName ?? ''}`.trim();
+      const closedByName = 'Avtomatik (sanasi o‘tgan)';
+
+      if (cargo.archive) {
+        await prisma.cargo.update({
+          where: { id: cargo.id },
+          data: { status: CargoStatus.CLOSED, closedAt: now },
+        });
+      } else {
+        await prisma.$transaction([
+          prisma.cargo.update({
+            where: { id: cargo.id },
+            data: { status: CargoStatus.CLOSED, closedAt: now },
+          }),
+          prisma.cargoArchive.create({
+            data: {
+              cargoId: cargo.id,
+              cargoCode: cargo.code,
+              origin: cargo.origin,
+              destination: cargo.destination,
+              cargoType: cargo.cargoType,
+              description: cargo.description,
+              truckType: cargo.truckType,
+              weight: cargo.weight,
+              volume: cargo.volume,
+              price: cargo.price,
+              loadingDate: cargo.loadingDate,
+              phone: cargo.phone,
+              notes: cargo.notes,
+              ownerId: cargo.ownerId,
+              ownerName,
+              closedById: cargo.ownerId,
+              closedByName,
+              postedAt: cargo.createdAt,
+              closedAt: now,
+            },
+          }),
+        ]);
+      }
+
+      emitEvent(SOCKET_EVENTS.CARGO_CLOSED, {
+        id: cargo.id,
+        code: cargo.code,
+        closedAt: now.toISOString(),
+        closedByName,
+        autoArchived: true,
+      });
+
+      await logAudit({
+        actorId: null,
+        actorName: 'Tizim (Avtomatik)',
+        action: 'CARGO_AUTO_ARCHIVED',
+        entityType: 'Cargo',
+        entityId: cargo.id,
+        details: {
+          code: cargo.code,
+          route: `${cargo.origin} → ${cargo.destination}`,
+          loadingDate: cargo.loadingDate.toISOString(),
+        },
+      });
+
+      archivedCount += 1;
+    } catch (err) {
+      console.error(`[AutoArchive] Failed to archive cargo ${cargo.code}:`, err);
+    }
+  }
+
+  if (archivedCount > 0) {
+    console.log(`[AutoArchive] ${archivedCount} ta muddati o‘tgan yuk avtomatik arxivlandi.`);
+  }
+  return archivedCount;
+}
 
 function parseTimeToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
@@ -165,6 +279,12 @@ async function schedulerTick(): Promise<void> {
   if (isTickRunning) return;
   isTickRunning = true;
   try {
+    // Check for expired loadingDate cargos once every 60 seconds
+    if (Date.now() - lastExpiryCheckMs >= 60_000) {
+      lastExpiryCheckMs = Date.now();
+      await archiveExpiredCargos();
+    }
+
     const settings = await ensureSystemSettings();
     if (!settings.remindersActive) return;
 
@@ -187,8 +307,10 @@ async function schedulerTick(): Promise<void> {
 export function startReminderScheduler(): void {
   if (schedulerTimer) return;
   ensureSystemSettings()
-    .then(() => {
+    .then(async () => {
       console.log('[ReminderScheduler] Server-side reminder scheduler started.');
+      lastExpiryCheckMs = Date.now();
+      await archiveExpiredCargos();
       schedulerTimer = setInterval(schedulerTick, 5000);
     })
     .catch((err) => {
