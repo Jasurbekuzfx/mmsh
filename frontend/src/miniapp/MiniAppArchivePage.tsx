@@ -5,15 +5,20 @@ import { Archive, MapPin, Search } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { formatDateTime, getTruckMeta, TRUCK_TYPES } from '../lib/format';
 import { CargoArchiveItem } from '../types';
+import { useTelegramAuth } from './TelegramAuthContext';
 
 export const MiniAppArchivePage: React.FC = () => {
+  const { user } = useTelegramAuth();
   const [search, setSearch] = useState('');
   const [truckType, setTruckType] = useState('');
+  const [onlyMine, setOnlyMine] = useState(true);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['miniapp-archive', search, truckType],
+    queryKey: ['miniapp-archive', user?.id, search, truckType, onlyMine],
+    enabled: Boolean(user?.id),
     queryFn: () => {
       const params = new URLSearchParams();
+      if (onlyMine) params.set('onlyMine', 'true');
       if (search.trim()) params.set('search', search.trim());
       if (truckType) params.set('truckType', truckType);
       return apiRequest<{ items: CargoArchiveItem[] }>(`/api/archive?${params.toString()}`, {
@@ -28,7 +33,28 @@ export const MiniAppArchivePage: React.FC = () => {
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
       <div>
         <h1 className="text-xl font-extrabold text-[#17143D]">Yuklar arxivi</h1>
-        <p className="text-xs text-[#77749A]">Barcha yopilgan yuklar tarixi</p>
+        <p className="text-xs text-[#77749A]">
+          {onlyMine ? 'Faqat siz yopgan yuklar arxivi' : 'Kompaniyaning barcha yopilgan yuklari'}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#F2EFFF] p-1">
+        <button
+          onClick={() => setOnlyMine(true)}
+          className={`rounded-xl py-2 text-xs font-bold transition-all ${
+            onlyMine ? 'bg-white text-[#6335F5] shadow-sm' : 'text-[#77749A]'
+          }`}
+        >
+          Mening arxivim
+        </button>
+        <button
+          onClick={() => setOnlyMine(false)}
+          className={`rounded-xl py-2 text-xs font-bold transition-all ${
+            !onlyMine ? 'bg-white text-[#6335F5] shadow-sm' : 'text-[#77749A]'
+          }`}
+        >
+          Umumiy arxiv
+        </button>
       </div>
 
       <div className="flex gap-2">

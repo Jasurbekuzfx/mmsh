@@ -9,8 +9,18 @@ export type AuthScope = 'admin' | 'miniapp' | 'public';
 
 function getToken(scope: AuthScope): string | null {
   if (scope === 'admin') return localStorage.getItem(TOKEN_KEYS.ADMIN);
-  if (scope === 'miniapp') return localStorage.getItem(TOKEN_KEYS.MINIAPP);
+  if (scope === 'miniapp') return sessionStorage.getItem(TOKEN_KEYS.MINIAPP);
   return null;
+}
+
+export function setMiniAppToken(token: string | null): void {
+  // Always clear legacy localStorage key so accounts never mix on shared devices
+  localStorage.removeItem(TOKEN_KEYS.MINIAPP);
+  if (token) {
+    sessionStorage.setItem(TOKEN_KEYS.MINIAPP, token);
+  } else {
+    sessionStorage.removeItem(TOKEN_KEYS.MINIAPP);
+  }
 }
 
 export async function apiRequest<T>(

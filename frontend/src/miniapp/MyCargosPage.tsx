@@ -10,14 +10,15 @@ import { useTelegramAuth } from './TelegramAuthContext';
 
 export const MyCargosPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { refreshProfile } = useTelegramAuth();
+  const { user, refreshProfile } = useTelegramAuth();
   const [filter, setFilter] = useState<'ACTIVE' | 'CLOSED'>('ACTIVE');
   const [viewing, setViewing] = useState<Cargo | null>(null);
   const [editing, setEditing] = useState<Cargo | null>(null);
   const [closingTarget, setClosingTarget] = useState<Cargo | null>(null);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['miniapp-my-cargos', filter],
+    queryKey: ['miniapp-my-cargos', user?.id, filter],
+    enabled: Boolean(user?.id),
     queryFn: () =>
       apiRequest<{ cargos: Cargo[] }>(`/api/cargos/mine?status=${filter}`, { scope: 'miniapp' }),
   });
