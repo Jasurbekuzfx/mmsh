@@ -33,6 +33,7 @@ const decodedBufferCache = new Map<string, AudioBuffer>();
 let audioCtx: AudioContext | null = null;
 let activeBufferSource: AudioBufferSourceNode | null = null;
 let activeFallbackEl: HTMLAudioElement | null = null;
+let spotlightPlayToken = 0;
 let unlocked = false;
 let playChain: Promise<void> = Promise.resolve();
 let lastClientRandomFile = '';
@@ -152,8 +153,10 @@ function enqueueSequence(keys: SoundKey[]): Promise<boolean> {
  * Stops any currently playing spotlight voice cleanly before starting a new one.
  */
 export function stopSpotlightVoice(): void {
+  spotlightPlayToken += 1;
   if (activeBufferSource) {
     try {
+      activeBufferSource.onended = null;
       activeBufferSource.stop();
       activeBufferSource.disconnect();
     } catch {
@@ -163,6 +166,7 @@ export function stopSpotlightVoice(): void {
   }
   if (activeFallbackEl) {
     try {
+      activeFallbackEl.onended = null;
       activeFallbackEl.pause();
       activeFallbackEl.currentTime = 0;
     } catch {
@@ -172,105 +176,130 @@ export function stopSpotlightVoice(): void {
   }
 }
 
-async function fetchAndDecodeBuffer(file: string, ctx: AudioContext): Promise<AudioBuffer | null> {
-  const cached = decodedBufferCache.get(file);
+async function fetchAndDecodeUrl(url: string, ctx: AudioContext): Promise<AudioBuffer | null> {
+  const cached = decodedBufferCache.get(url);
   if (cached) return cached;
 
   try {
-    const res = await fetch(`/sounds/spotlight/${file}`);
+    const res = await fetch(url);
     if (!res.ok) return null;
     const contentType = res.headers.get('content-type') || '';
-    // Guard against SPA fallback returning index.html for missing voice-09/10
     if (contentType.includes('text/html')) return null;
 
     const arrayBuf = await res.arrayBuffer();
     const audioBuf = await ctx.decodeAudioData(arrayBuf.slice(0));
-    decodedBufferCache.set(file, audioBuf);
+    decodedBufferCache.set(url, audioBuf);
     return audioBuf;
   } catch {
     return null;
   }
 }
 
-async function tryPlaySpotlightViaWebAudio(file: string, volume: number): Promise<boolean> {
-  const ctx = getAudioContext();
-  if (!ctx) return false;
-
-  try {
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
+function playUrlViaWebAudio(url: string, volume: number, token: number): Promise<boolean> {
+  return new Promise(async (resolve) => {
+    const ctx = getAudioContext();
+    if (!ctx) {
+      resolve(false);
+      return;
     }
-    if (ctx.state !== 'running') return false;
 
-    const buffer = await fetchAndDecodeBuffer(file, ctx);
-    if (!buffer) return false;
+    try {
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      if (ctx.state !== 'running' || token !== spotlightPlayToken) {
+        resolve(false);
+        return;
+      }
 
-    stopSpotlightVoice();
+      const buffer = await fetchAndDecodeUrl(url, ctx);
+      if (!buffer || token !== spotlightPlayToken) {
+        resolve(false);
+        return;
+      }
 
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
 
-    const gainNode = ctx.createGain();
-    gainNode.gain.setValueAtTime(Math.max(0, Math.min(1, volume)), ctx.currentTime);
+      const gainNode = ctx.createGain();
+      gainNode.gain.setValueAtTime(Math.max(0, Math.min(1, volume)), ctx.currentTime);
 
-    source.connect(gainNode);
-    gainNode.connect(ctx.destination);
+      source.connect(gainNode);
+      gainNode.connect(ctx.destination);
 
-    source.onended = () => {
-      if (activeBufferSource === source) activeBufferSource = null;
-    };
+      source.onended = () => {
+        if (activeBufferSource === source) activeBufferSource = null;
+        resolve(true);
+      };
 
-    activeBufferSource = source;
-    source.start(0);
-    unlocked = true;
-    return true;
-  } catch {
-    return false;
-  }
+      activeBufferSource = source;
+      source.start(0);
+      unlocked = true;
+    } catch {
+      resolve(false);
+    }
+  });
 }
 
-async function tryPlaySpotlightViaHtmlAudio(file: string, volume: number): Promise<boolean> {
-  try {
-    stopSpotlightVoice();
-    const el = new Audio(`/sounds/spotlight/${file}`);
-    el.volume = Math.max(0, Math.min(1, volume));
-    activeFallbackEl = el;
-    el.onended = () => {
-      if (activeFallbackEl === el) activeFallbackEl = null;
-    };
-    await el.play();
-    unlocked = true;
-    return true;
-  } catch {
-    activeFallbackEl = null;
-    return false;
-  }
+function playUrlViaHtmlAudio(url: string, volume: number, token: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (token !== spotlightPlayToken) {
+      resolve(false);
+      return;
+    }
+    try {
+      const el = new Audio(url);
+      el.volume = Math.max(0, Math.min(1, volume));
+      activeFallbackEl = el;
+      const done = (ok: boolean) => {
+        if (activeFallbackEl === el) activeFallbackEl = null;
+        resolve(ok);
+      };
+      el.onended = () => done(true);
+      el.onerror = () => done(false);
+      el.play()
+        .then(() => {
+          unlocked = true;
+        })
+        .catch(() => done(false));
+    } catch {
+      resolve(false);
+    }
+  });
 }
 
-async function playSpotlightFile(file: string, volume: number): Promise<boolean> {
-  const webOk = await tryPlaySpotlightViaWebAudio(file, volume);
+async function playUrlAndWait(url: string, volume: number, token: number): Promise<boolean> {
+  const webOk = await playUrlViaWebAudio(url, volume, token);
   if (webOk) return true;
-  return tryPlaySpotlightViaHtmlAudio(file, volume);
+  if (token !== spotlightPlayToken) return false;
+  return playUrlViaHtmlAudio(url, volume, token);
 }
 
 /**
- * Plays a specific spotlight MP3 file at the configured 0-100 volume.
- * Falls back cleanly to an available voice (01..08) if a file is missing.
+ * Plays ringtone.m4a FIRST, then immediately plays the chosen spotlight voice MP3
+ * at the configured 0-100 volume. Falls back cleanly if a file is missing.
  */
 export async function playSpotlightVoice(
   voiceFile?: string,
   volumePercent = 85
 ): Promise<boolean> {
   stopSpotlightVoice();
+  const token = spotlightPlayToken;
   const vol = Math.max(0, Math.min(100, volumePercent)) / 100;
   if (vol <= 0) return false;
 
+  // 1. Play ringtone first
+  await playUrlAndWait(SOUNDS.ringtone, vol, token);
+  if (token !== spotlightPlayToken) return false;
+
+  // 2. Immediately play the funny spotlight voice
   const target = voiceFile || 'voice-01.mp3';
-  const ok = await playSpotlightFile(target, vol);
+  const ok = await playUrlAndWait(`/sounds/spotlight/${target}`, vol, token);
   if (ok) {
     lastClientRandomFile = target;
     return true;
   }
+  if (token !== spotlightPlayToken) return false;
 
   // Fallback to an available voice (01..08)
   const fallbacks = SPOTLIGHT_VOICES.slice(0, 8)
@@ -278,7 +307,7 @@ export async function playSpotlightVoice(
     .filter((f) => f !== target && f !== lastClientRandomFile);
 
   const fallback = fallbacks[Math.floor(Math.random() * fallbacks.length)] || 'voice-01.mp3';
-  const fallbackOk = await playSpotlightFile(fallback, vol);
+  const fallbackOk = await playUrlAndWait(`/sounds/spotlight/${fallback}`, vol, token);
   if (fallbackOk) {
     lastClientRandomFile = fallback;
   }
