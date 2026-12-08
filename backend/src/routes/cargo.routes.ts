@@ -5,6 +5,13 @@ import { prisma } from '../lib/prisma';
 import { authenticate, AuthRequest, requireAdmin } from '../middleware/auth';
 import { emitEvent, SOCKET_EVENTS } from '../services/socket';
 import { ensureSystemSettings } from '../services/reminderScheduler';
+import {
+  cancelSpotlightForCargo,
+  checkUserSpotlightCooldown,
+  getActiveSpotlight,
+  markUserSpotlightUsed,
+  requestCargoSpotlight,
+} from '../services/spotlightService';
 import { logAudit } from '../lib/audit';
 
 const router = Router();
@@ -81,6 +88,7 @@ router.get('/board', async (_req: Request, res: Response) => {
       },
       settings,
       recentReminders,
+      activeSpotlight: getActiveSpotlight(),
       serverTime: new Date().toISOString(),
     });
   } catch (err) {
@@ -344,6 +352,8 @@ router.post('/:id/close', authenticate, async (req: AuthRequest, res: Response) 
       }),
     ]);
 
+    cancelSpotlightForCargo(closedCargo.id);
+
     emitEvent(SOCKET_EVENTS.CARGO_CLOSED, {
       id: closedCargo.id,
       code: closedCargo.code,
@@ -388,6 +398,8 @@ router.delete('/:id', authenticate, requireAdmin, async (req: AuthRequest, res: 
       prisma.cargo.delete({ where: { id } }),
     ]);
 
+    cancelSpotlightForCargo(existing.id);
+
     emitEvent(SOCKET_EVENTS.CARGO_CLOSED, {
       id: existing.id,
       code: existing.code,
@@ -411,6 +423,83 @@ router.delete('/:id', authenticate, requireAdmin, async (req: AuthRequest, res: 
   } catch (err) {
     console.error('[Cargos] Delete error:', err);
     res.status(500).json({ error: 'Yukni o‘chirishda xatolik yuz berdi' });
+  }
+});
+
+// POST /api/cargos/:id/spotlight — Highlight an ACTIVE cargo on Desktop Dashboard for 10s
+router.post('/:id/spotlight', authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.cargo.findUnique({ where: { id } });
+
+    if (!existing) {
+      res.status(404).json({ error: 'Yuk topilmadi' });
+      return;
+    }
+
+    const isAdmin = req.user!.role === UserRole.ADMIN;
+    if (!isAdmin && existing.ownerId !== req.user!.id) {
+      res.status(403).json({
+        error: 'Siz faqat o‘zingiz joylashtirgan yukni doskada eslata olasiz',
+      });
+      return;
+    }
+
+    if (existing.status !== CargoStatus.ACTIVE) {
+      res.status(400).json({
+        error: 'Faqat ACTIVE holatdagi yuklarni doskada eslatish mumkin',
+      });
+      return;
+    }
+
+    // 60-second anti-spam rate limit per user
+    const cooldown = checkUserSpotlightCooldown(req.user!.id);
+    if (!cooldown.allowed) {
+      res.status(429).json({
+        error: `Iltimos, yana ${cooldown.retryAfterSeconds} soniyadan so‘ng qayta urinib ko‘ring`,
+        retryAfterSeconds: cooldown.retryAfterSeconds,
+      });
+      return;
+    }
+
+    const actorName = `${req.user!.firstName} ${req.user!.lastName ?? ''}`.trim();
+    const result = await requestCargoSpotlight({
+      cargoId: existing.id,
+      requestedBy: actorName,
+    });
+
+    if (result.status === 'started' || result.status === 'queued') {
+      markUserSpotlightUsed(req.user!.id);
+
+      await logAudit({
+        actorId: req.user!.id,
+        actorName,
+        action: 'CARGO_SPOTLIGHT_REQUESTED',
+        entityType: 'Cargo',
+        entityId: existing.id,
+        details: {
+          code: existing.code,
+          route: `${existing.origin} → ${existing.destination}`,
+          status: result.status,
+          position: result.position,
+        },
+        ipAddress: req.ip,
+      });
+    }
+
+    res.json({
+      ok: true,
+      ...result,
+      message:
+        result.status === 'started'
+          ? 'Yukingiz doskada 10 soniya davomida ko‘rsatilmoqda!'
+          : result.status === 'queued'
+            ? `So‘rovingiz navbatga qo‘yildi (#${result.position}). Tez orada doskada ko‘rsatiladi!`
+            : 'Ushbu yuk allaqachon doskada ko‘rsatilmoqda yoki navbatda turibdi.',
+    });
+  } catch (err) {
+    console.error('[Cargos] Spotlight error:', err);
+    res.status(500).json({ error: 'Doskada eslatishda xatolik yuz berdi' });
   }
 });
 

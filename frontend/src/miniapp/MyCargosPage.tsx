@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Edit3, Eye, MapPin, Phone, Truck, X } from 'lucide-react';
+import { BellRing, CheckCircle2, Edit3, Eye, MapPin, Phone, Truck, X } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { formatDate, getTruckMeta, TRUCK_TYPES } from '../lib/format';
 import { Cargo, TruckType } from '../types';
@@ -15,6 +15,11 @@ export const MyCargosPage: React.FC = () => {
   const [viewing, setViewing] = useState<Cargo | null>(null);
   const [editing, setEditing] = useState<Cargo | null>(null);
   const [closingTarget, setClosingTarget] = useState<Cargo | null>(null);
+  const [spotlightTarget, setSpotlightTarget] = useState<Cargo | null>(null);
+  const [spotlightFeedback, setSpotlightFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['miniapp-my-cargos', user?.id, filter],
@@ -30,6 +35,24 @@ export const MyCargosPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['miniapp-my-cargos'] });
       refreshProfile();
       setClosingTarget(null);
+    },
+  });
+
+  const spotlightMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest<{ ok: boolean; message: string }>(`/api/cargos/${id}/spotlight`, {
+        method: 'POST',
+        scope: 'miniapp',
+      }),
+    onSuccess: (res) => {
+      setSpotlightTarget(null);
+      setSpotlightFeedback({ type: 'success', text: res.message });
+      setTimeout(() => setSpotlightFeedback(null), 5000);
+    },
+    onError: (err: Error) => {
+      setSpotlightTarget(null);
+      setSpotlightFeedback({ type: 'error', text: err.message });
+      setTimeout(() => setSpotlightFeedback(null), 5000);
     },
   });
 
@@ -73,6 +96,18 @@ export const MyCargosPage: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {spotlightFeedback && (
+        <div
+          className={`rounded-2xl border px-4 py-3 text-xs font-bold ${
+            spotlightFeedback.type === 'success'
+              ? 'border-[#6335F5]/20 bg-[#F2EFFF] text-[#4820D8]'
+              : 'border-rose-200 bg-rose-50 text-rose-700'
+          }`}
+        >
+          {spotlightFeedback.text}
+        </div>
+      )}
 
       {isLoading ? (
         <div className="py-12 text-center text-sm text-[#77749A]">Yuklanmoqda...</div>
@@ -120,7 +155,17 @@ export const MyCargosPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="mt-4 flex items-center gap-2 border-t border-[#6335F5]/10 pt-3">
+                {cargo.status === 'ACTIVE' && (
+                  <button
+                    onClick={() => setSpotlightTarget(cargo)}
+                    className="btn-purple mt-3 w-full py-2.5 text-xs"
+                  >
+                    <BellRing className="h-4 w-4" />
+                    <span>🔔 Doskada eslatish</span>
+                  </button>
+                )}
+
+                <div className="mt-3 flex items-center gap-2 border-t border-[#6335F5]/10 pt-3">
                   <button
                     onClick={() => setViewing(cargo)}
                     className="btn-lavender flex-1 py-2 text-xs"
@@ -233,6 +278,22 @@ export const MyCargosPage: React.FC = () => {
         loading={closeMutation.isPending}
         onCancel={() => setClosingTarget(null)}
         onConfirm={() => closingTarget && closeMutation.mutate(closingTarget.id)}
+      />
+
+      {/* Spotlight Confirmation Modal */}
+      <ConfirmModal
+        open={Boolean(spotlightTarget)}
+        title="🔔 Doskada eslatish"
+        description={
+          spotlightTarget
+            ? `Yukingiz (${spotlightTarget.code}: ${spotlightTarget.origin} → ${spotlightTarget.destination}) doskada 10 soniya davomida ko‘rsatiladi.`
+            : ''
+        }
+        confirmLabel="Ha, eslatish"
+        danger={false}
+        loading={spotlightMutation.isPending}
+        onCancel={() => setSpotlightTarget(null)}
+        onConfirm={() => spotlightTarget && spotlightMutation.mutate(spotlightTarget.id)}
       />
     </motion.div>
   );

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -24,9 +24,9 @@ import {
 import { apiRequest } from '../lib/api';
 import { createSocket, SOCKET_EVENTS } from '../lib/socket';
 import {
-  playCargoClosedSound,
-  playNewCargoSound,
   playReminderSound,
+  playSpotlightVoice,
+  stopSpotlightVoice,
   unlockAudio,
 } from '../lib/sound';
 import {
@@ -42,10 +42,13 @@ import {
   Cargo,
   ReminderEventPayload,
   ReminderLogItem,
+  SpotlightPayload,
   SystemSettings,
 } from '../types';
 import { BrandLogo } from '../components/BrandLogo';
 import { FullscreenCargoGrid } from './FullscreenCargoGrid';
+import { CargoSpotlightOverlay } from './CargoSpotlightOverlay';
+import { CargoCelebrationOverlay, CelebrationEvent } from './CargoCelebrationOverlay';
 
 type SortField = 'createdAt' | 'loadingDate' | 'truckType' | 'route';
 
@@ -59,7 +62,14 @@ export const BoardPage: React.FC = () => {
   const [audioReady, setAudioReady] = useState(false);
   const [showReminderDrawer, setShowReminderDrawer] = useState(false);
   const [activeAlert, setActiveAlert] = useState<ReminderEventPayload | null>(null);
+  const [activeSpotlight, setActiveSpotlight] = useState<SpotlightPayload | null>(null);
+  const [activeCelebration, setActiveCelebration] = useState<CelebrationEvent | null>(null);
+  const [celebrationQueue, setCelebrationQueue] = useState<CelebrationEvent[]>([]);
   const [recentNewIds, setRecentNewIds] = useState<Set<string>>(new Set());
+  const [isPrimaryAudioHost, setIsPrimaryAudioHost] = useState(true);
+  const playedSpotlightKeysRef = useRef<Set<string>>(new Set());
+  const seenCelebrationIdsRef = useRef<Set<string>>(new Set());
+  const socketRef = useRef<ReturnType<typeof createSocket> | null>(null);
 
   // Filters & sorting
   const [search, setSearch] = useState('');
@@ -79,6 +89,37 @@ export const BoardPage: React.FC = () => {
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  // Sync in-progress spotlight from server on initial load / reconnect (never replays expired ones)
+  useEffect(() => {
+    const sp = data?.activeSpotlight;
+    if (sp && new Date(sp.endsAt).getTime() > Date.now()) {
+      setActiveSpotlight(sp);
+    } else if (sp === null) {
+      setActiveSpotlight(null);
+    }
+  }, [data?.activeSpotlight]);
+
+  // Celebration queue processor: plays each 10-second visual celebration sequentially (100% silent)
+  useEffect(() => {
+    if (activeCelebration || celebrationQueue.length === 0) return;
+
+    const [next, ...rest] = celebrationQueue;
+    const startedEvent: CelebrationEvent = {
+      ...next,
+      startedAt: Date.now(),
+    };
+    setActiveCelebration(startedEvent);
+    setCelebrationQueue(rest);
+
+    const timer = window.setTimeout(() => {
+      setActiveCelebration((curr) =>
+        curr?.eventId === startedEvent.eventId ? null : curr
+      );
+    }, startedEvent.durationMs);
+
+    return () => window.clearTimeout(timer);
+  }, [activeCelebration, celebrationQueue]);
 
   // Fullscreen listener (syncs native browser Fullscreen API + ESC key)
   useEffect(() => {
@@ -113,9 +154,16 @@ export const BoardPage: React.FC = () => {
   // Socket.IO Real-time Sync
   useEffect(() => {
     const socket = createSocket('board');
+    socketRef.current = socket;
 
     socket.on('connect', () => setConnected(true));
     socket.on('disconnect', () => setConnected(false));
+
+    socket.on('board:audio-host', (payload: { primaryBoardSocketId: string | null }) => {
+      setIsPrimaryAudioHost(
+        !payload.primaryBoardSocketId || payload.primaryBoardSocketId === socket.id
+      );
+    });
 
     socket.on(SOCKET_EVENTS.CARGO_CREATED, (cargo: Cargo) => {
       queryClient.setQueryData<BoardPayload>(['board-data'], (prev) => {
@@ -134,8 +182,26 @@ export const BoardPage: React.FC = () => {
       });
 
       setRecentNewIds((prev) => new Set(prev).add(cargo.id));
-      if (localSoundOn) {
-        playNewCargoSound();
+      // 100% silent visual celebration for new cargo (deduplicated by unique eventId)
+      const createdEventId = `created:${cargo.id}`;
+      if (!seenCelebrationIdsRef.current.has(createdEventId)) {
+        seenCelebrationIdsRef.current.add(createdEventId);
+        setCelebrationQueue((prev) => [
+          ...prev,
+          {
+            eventId: createdEventId,
+            type: 'created',
+            code: cargo.code,
+            origin: cargo.origin,
+            destination: cargo.destination,
+            cargoType: cargo.cargoType,
+            truckType: cargo.truckType,
+            weight: cargo.weight,
+            price: cargo.price,
+            startedAt: Date.now(),
+            durationMs: 10_000,
+          },
+        ]);
       }
       setTimeout(() => {
         setRecentNewIds((prev) => {
@@ -158,10 +224,45 @@ export const BoardPage: React.FC = () => {
 
     socket.on(
       SOCKET_EVENTS.CARGO_CLOSED,
-      (payload: { id: string; deleted?: boolean; autoArchived?: boolean }) => {
-        if (!payload.deleted && !payload.autoArchived && localSoundOn) {
-          playCargoClosedSound();
+      (payload: {
+        id: string;
+        code?: string;
+        deleted?: boolean;
+        autoArchived?: boolean;
+        archive?: {
+          cargoCode?: string;
+          origin?: string;
+          destination?: string;
+        };
+      }) => {
+        // Capture cargo details before removing from board cache (100% silent visual celebration)
+        const currentBoard = queryClient.getQueryData<BoardPayload>(['board-data']);
+        const closingCargo = currentBoard?.cargos.find((c) => c.id === payload.id);
+
+        if (!payload.deleted && !payload.autoArchived) {
+          const closedEventId = `closed:${payload.id}`;
+          if (!seenCelebrationIdsRef.current.has(closedEventId)) {
+            seenCelebrationIdsRef.current.add(closedEventId);
+            const code = payload.archive?.cargoCode || payload.code || closingCargo?.code || '';
+            const origin = payload.archive?.origin || closingCargo?.origin || '';
+            const destination = payload.archive?.destination || closingCargo?.destination || '';
+            if (code && origin && destination) {
+              setCelebrationQueue((prev) => [
+                ...prev,
+                {
+                  eventId: closedEventId,
+                  type: 'closed',
+                  code,
+                  origin,
+                  destination,
+                  startedAt: Date.now(),
+                  durationMs: 10_000,
+                },
+              ]);
+            }
+          }
         }
+
       queryClient.setQueryData<BoardPayload>(['board-data'], (prev) => {
         if (!prev) return prev;
         const exists = prev.cargos.some((c) => c.id === payload.id);
@@ -217,7 +318,44 @@ export const BoardPage: React.FC = () => {
       });
     });
 
+    socket.on(SOCKET_EVENTS.CARGO_SPOTLIGHT_STARTED, (payload: SpotlightPayload) => {
+      if (new Date(payload.endsAt).getTime() > Date.now()) {
+        setActiveSpotlight(payload);
+
+        // Deduplicate: play spotlight voice at most once per spotlight event
+        const spotlightKey = `${payload.cargo.id}_${payload.startedAt}`;
+        if (!playedSpotlightKeysRef.current.has(spotlightKey)) {
+          playedSpotlightKeysRef.current.add(spotlightKey);
+          if (playedSpotlightKeysRef.current.size > 50) {
+            const first = playedSpotlightKeysRef.current.values().next().value;
+            if (first) playedSpotlightKeysRef.current.delete(first);
+          }
+
+          const boardData = queryClient.getQueryData<BoardPayload>(['board-data']);
+          const spotlightEnabled = boardData?.settings?.spotlightSoundEnabled !== false;
+          const spotlightVol = boardData?.settings?.spotlightVolume ?? 85;
+          const isHost =
+            !payload.audioHostSocketId || payload.audioHostSocketId === socket.id;
+
+          if (localSoundOn && spotlightEnabled && isHost) {
+            void playSpotlightVoice(payload.voiceFile, spotlightVol);
+          }
+        }
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.CARGO_SPOTLIGHT_ENDED, (payload: { cargoId: string }) => {
+      setActiveSpotlight((curr) => {
+        if (curr?.cargo.id === payload.cargoId) {
+          stopSpotlightVoice();
+          return null;
+        }
+        return curr;
+      });
+    });
+
     return () => {
+      socketRef.current = null;
       socket.disconnect();
     };
   }, [queryClient, localSoundOn]);
@@ -294,6 +432,12 @@ export const BoardPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F8F8FF] text-[#17143D]">
+      {/* 100% Silent Visual Celebration Overlay (New Cargo & Closed Cargo) */}
+      <CargoCelebrationOverlay event={activeCelebration} />
+
+      {/* Cargo Spotlight 10-second Center Highlight Overlay */}
+      <CargoSpotlightOverlay spotlight={activeSpotlight} />
+
       {/* Visual Reminder Alert Toast Banner */}
       <AnimatePresence>
         {activeAlert && (
@@ -372,6 +516,20 @@ export const BoardPage: React.FC = () => {
 
           {/* Right Controls */}
           <div className="flex items-center gap-2">
+            {!isPrimaryAudioHost && (
+              <button
+                onClick={() => {
+                  socketRef.current?.emit('board:claim-audio-host');
+                  void unlockAudio().then((ok) => ok && setAudioReady(true));
+                }}
+                title="Ushbu monitorni asosiy ovoz ekrani qilish"
+                className="hidden items-center gap-1.5 rounded-xl bg-[#F2EFFF] px-3 py-2 text-xs font-bold text-[#6335F5] hover:bg-[#E7E1FF] transition-colors lg:inline-flex"
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+                <span>Asosiy ovoz qilish</span>
+              </button>
+            )}
+
             {localSoundOn && !audioReady && (
               <button
                 onClick={async () => {

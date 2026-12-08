@@ -114,17 +114,16 @@ export const FullscreenCargoGrid: React.FC<FullscreenCargoGridProps> = ({
                     )}
                   </div>
 
-                  {/* Footer: Phone + Posted Time */}
-                  <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#6335F5]/10 pt-2 text-[11px]">
-                    <span className="inline-flex min-w-0 items-center gap-1 truncate font-bold text-[#17143D]">
+                  {/* Footer: Phone + Full Date & Time (never truncated) */}
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-[#6335F5]/10 pt-2 text-[11px]">
+                    <span className="inline-flex min-w-0 items-center gap-1 font-bold text-[#17143D]">
                       <Phone className="h-3 w-3 shrink-0 text-[#6335F5]" />
-                      <span className="truncate">{cargo.phone}</span>
+                      <span className="whitespace-nowrap">{cargo.phone}</span>
                     </span>
-                    <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#77749A]">
-                      <Clock className="h-3 w-3 text-[#77749A]" />
-                      {formatTime(cargo.createdAt)}
-                      <span className="hidden 2xl:inline text-[10px]">
-                        · {formatDate(cargo.createdAt).slice(0, 5)}
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold text-[#77749A]">
+                      <Clock className="h-3 w-3 shrink-0 text-[#77749A]" />
+                      <span>
+                        {formatTime(cargo.createdAt)} · {formatDate(cargo.createdAt)}
                       </span>
                     </span>
                   </div>

@@ -5,6 +5,20 @@ import { prisma } from '../lib/prisma';
 
 let ioInstance: SocketIOServer | null = null;
 const onlineSockets = new Map<string, Set<string>>(); // userId -> Set<socketId>
+const boardSockets: string[] = []; // ordered list of connected board socket IDs
+let primaryBoardSocketId: string | null = null;
+
+export function getPrimaryBoardSocketId(): string | null {
+  return primaryBoardSocketId;
+}
+
+function broadcastAudioHost(): void {
+  if (ioInstance) {
+    ioInstance.to('board').emit('board:audio-host', {
+      primaryBoardSocketId,
+    });
+  }
+}
 
 export const SOCKET_EVENTS = {
   CARGO_CREATED: 'cargo:created',
@@ -14,6 +28,9 @@ export const SOCKET_EVENTS = {
   SETTINGS_UPDATED: 'settings:updated',
   USER_ONLINE: 'user:online',
   USER_OFFLINE: 'user:offline',
+  CARGO_SPOTLIGHT_REQUEST: 'cargo:spotlight:request',
+  CARGO_SPOTLIGHT_STARTED: 'cargo:spotlight:started',
+  CARGO_SPOTLIGHT_ENDED: 'cargo:spotlight:ended',
 } as const;
 
 export function initSocketIO(httpServer: HttpServer): SocketIOServer {
@@ -33,6 +50,17 @@ export function initSocketIO(httpServer: HttpServer): SocketIOServer {
 
     if (clientType === 'board') {
       socket.join('board');
+      boardSockets.push(socket.id);
+      if (!primaryBoardSocketId) {
+        primaryBoardSocketId = socket.id;
+      }
+      socket.emit('board:audio-host', { primaryBoardSocketId });
+      broadcastAudioHost();
+
+      socket.on('board:claim-audio-host', () => {
+        primaryBoardSocketId = socket.id;
+        broadcastAudioHost();
+      });
     } else if (clientType === 'admin') {
       socket.join('admin');
       socket.join('board');
@@ -69,6 +97,15 @@ export function initSocketIO(httpServer: HttpServer): SocketIOServer {
     }
 
     socket.on('disconnect', () => {
+      const boardIdx = boardSockets.indexOf(socket.id);
+      if (boardIdx !== -1) {
+        boardSockets.splice(boardIdx, 1);
+        if (primaryBoardSocketId === socket.id) {
+          primaryBoardSocketId = boardSockets[0] ?? null;
+          broadcastAudioHost();
+        }
+      }
+
       if (userId) {
         const set = onlineSockets.get(userId);
         if (set) {

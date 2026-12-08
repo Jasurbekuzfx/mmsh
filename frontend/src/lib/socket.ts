@@ -10,6 +10,9 @@ export const SOCKET_EVENTS = {
   SETTINGS_UPDATED: 'settings:updated',
   USER_ONLINE: 'user:online',
   USER_OFFLINE: 'user:offline',
+  CARGO_SPOTLIGHT_REQUEST: 'cargo:spotlight:request',
+  CARGO_SPOTLIGHT_STARTED: 'cargo:spotlight:started',
+  CARGO_SPOTLIGHT_ENDED: 'cargo:spotlight:ended',
 } as const;
 
 export function createSocket(clientType: 'board' | 'admin' | 'miniapp', userId?: string): Socket {

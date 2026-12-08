@@ -30,6 +30,8 @@ const updateSettingsSchema = z.object({
   reminderEndTime: z.string().regex(timeRegex, 'Vaqt HH:MM formatida bo‘lishi kerak').optional(),
   reminderMode: z.nativeEnum(ReminderMode).optional(),
   remindersActive: z.boolean().optional(),
+  spotlightSoundEnabled: z.boolean().optional(),
+  spotlightVolume: z.number().int().min(0).max(100).optional(),
 });
 
 // GET /api/settings

@@ -88,6 +88,8 @@ export interface SystemSettings {
   reminderMode: ReminderMode;
   remindersActive: boolean;
   nextReminderAt?: string | null;
+  spotlightSoundEnabled?: boolean;
+  spotlightVolume?: number;
   updatedAt: string;
 }
 
@@ -123,6 +125,18 @@ export interface ReminderEventPayload {
   }>;
 }
 
+export interface SpotlightPayload {
+  cargo: Cargo;
+  startedAt: string;
+  endsAt: string;
+  durationSeconds: number;
+  requestedBy: string;
+  queueLength: number;
+  voiceIndex?: number;
+  voiceFile?: string;
+  audioHostSocketId?: string | null;
+}
+
 export interface BoardPayload {
   cargos: Cargo[];
   stats: {
@@ -134,6 +148,7 @@ export interface BoardPayload {
   };
   settings: SystemSettings;
   recentReminders: ReminderLogItem[];
+  activeSpotlight?: SpotlightPayload | null;
   serverTime: string;
 }
 

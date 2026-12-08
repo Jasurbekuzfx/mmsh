@@ -128,6 +128,8 @@ model SystemSettings {
   reminderMode            ReminderMode @default(ALL_ACTIVE)
   remindersActive         Boolean      @default(true)
   nextReminderAt          DateTime?
+  spotlightSoundEnabled   Boolean      @default(true)
+  spotlightVolume         Int          @default(85)
   updatedAt               DateTime     @updatedAt
 }
 

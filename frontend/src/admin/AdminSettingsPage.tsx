@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { BellRing, CheckCircle2, Save, Send, Volume2, Eye } from 'lucide-react';
+import { BellRing, CheckCircle2, Play, RotateCcw, Save, Send, Volume2, Eye, Megaphone } from 'lucide-react';
 import { apiRequest } from '../lib/api';
+import {
+  playRandomSpotlightVoice,
+  playSpotlightVoice,
+  SPOTLIGHT_VOICES,
+  unlockAudio,
+} from '../lib/sound';
 import { ReminderLogItem, ReminderMode, SystemSettings } from '../types';
 import { formatDateTime } from '../lib/format';
 
@@ -28,6 +34,10 @@ export const AdminSettingsPage: React.FC = () => {
   const [endTime, setEndTime] = useState('22:00');
   const [mode, setMode] = useState<ReminderMode>('ALL_ACTIVE');
   const [remindersActive, setRemindersActive] = useState(true);
+  const [spotlightSoundEnabled, setSpotlightSoundEnabled] = useState(true);
+  const [spotlightVolume, setSpotlightVolume] = useState(85);
+  const [selectedVoiceFile, setSelectedVoiceFile] = useState<string>(SPOTLIGHT_VOICES[0].file);
+  const [lastPlayedVoice, setLastPlayedVoice] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
 
   useEffect(() => {
@@ -41,6 +51,8 @@ export const AdminSettingsPage: React.FC = () => {
     setEndTime(s.reminderEndTime);
     setMode(s.reminderMode);
     setRemindersActive(s.remindersActive);
+    setSpotlightSoundEnabled(s.spotlightSoundEnabled ?? true);
+    setSpotlightVolume(s.spotlightVolume ?? 85);
   }, [data]);
 
   const saveMutation = useMutation({
@@ -57,6 +69,8 @@ export const AdminSettingsPage: React.FC = () => {
           reminderEndTime: endTime,
           reminderMode: mode,
           remindersActive,
+          spotlightSoundEnabled,
+          spotlightVolume,
         }),
       }),
     onSuccess: () => {
@@ -229,6 +243,100 @@ export const AdminSettingsPage: React.FC = () => {
                 <option value="URGENT_ONLY">Faqat shoshilinch (24 soat)</option>
               </select>
             </div>
+          </div>
+
+          {/* Spotlight Funny Voice Announcements Settings */}
+          <div className="rounded-2xl border border-[#6335F5]/15 bg-[#F8F8FF] p-4 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F2EFFF] text-[#6335F5]">
+                  <Megaphone className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-extrabold text-[#17143D]">
+                    Cargo Spotlight — Ovozli e‘lonlar
+                  </p>
+                  <p className="text-xs text-[#77749A]">
+                    Telegram'dan «Doskada eslatish» bosilganda 10 ta kulgili ovozdan biri chalinadi
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex cursor-pointer items-center">
+                <input
+                  type="checkbox"
+                  checked={spotlightSoundEnabled}
+                  onChange={(e) => setSpotlightSoundEnabled(e.target.checked)}
+                  className="peer sr-only"
+                />
+                <div className="h-7 w-12 rounded-full bg-slate-300 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:bg-[#6335F5] peer-checked:after:translate-x-5" />
+              </label>
+            </div>
+
+            {/* Volume Slider 0-100% */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-xs font-bold">
+                <span className="text-[#17143D]">Ovoz balandligi</span>
+                <span className="rounded-lg bg-[#F2EFFF] px-2 py-0.5 font-mono text-[#6335F5]">
+                  {spotlightVolume}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={spotlightVolume}
+                onChange={(e) => setSpotlightVolume(Number(e.target.value))}
+                className="w-full accent-[#6335F5] cursor-pointer"
+              />
+            </div>
+
+            {/* Test Random Voice & Replay Selected Voice */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+              <select
+                value={selectedVoiceFile}
+                onChange={(e) => setSelectedVoiceFile(e.target.value)}
+                className="venus-input sm:col-span-6 text-xs font-semibold"
+              >
+                {SPOTLIGHT_VOICES.map((v) => (
+                  <option key={v.file} value={v.file}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  await unlockAudio();
+                  await playSpotlightVoice(selectedVoiceFile, spotlightVolume);
+                  setLastPlayedVoice(selectedVoiceFile);
+                }}
+                className="btn-lavender sm:col-span-3 py-2 text-xs"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Qayta ijro</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  await unlockAudio();
+                  const res = await playRandomSpotlightVoice(spotlightVolume);
+                  setSelectedVoiceFile(res.file);
+                  setLastPlayedVoice(res.file);
+                }}
+                className="btn-mint sm:col-span-3 py-2 text-xs"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <span>Test ovozi</span>
+              </button>
+            </div>
+
+            {lastPlayedVoice && (
+              <p className="text-[11px] font-semibold text-[#6335F5]">
+                Oxirgi tekshirilgan fayl: <span className="font-mono">{lastPlayedVoice}</span>
+              </p>
+            )}
           </div>
 
           {/* Company Name */}
