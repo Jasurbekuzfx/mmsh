@@ -8,10 +8,12 @@ async function main() {
   console.log('Seeding MMSH BOARD database...');
 
   // 1. Default Admin
-  const adminPasswordHash = await bcrypt.hash('admin123', 10);
+  const adminPasswordHash = await bcrypt.hash('20040305', 10);
   const admin = await prisma.user.upsert({
     where: { username: 'admin' },
-    update: {},
+    update: {
+      passwordHash: adminPasswordHash,
+    },
     create: {
       username: 'admin',
       firstName: 'MMSH',
@@ -209,7 +211,7 @@ async function main() {
   }
 
   console.log('Seed completed successfully!');
-  console.log('Default Admin credentials -> username: admin | password: admin123');
+  console.log('Default Admin credentials -> username: admin');
 }
 
 main()
