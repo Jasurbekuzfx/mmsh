@@ -159,7 +159,12 @@ export const BoardPage: React.FC = () => {
     const socket = createSocket('board');
     socketRef.current = socket;
 
-    socket.on('connect', () => setConnected(true));
+    socket.on('connect', () => {
+      setConnected(true);
+      if (audioReady) {
+        socket.emit('board:claim-audio-host');
+      }
+    });
     socket.on('disconnect', () => setConnected(false));
 
     socket.on('board:audio-host', (payload: { primaryBoardSocketId: string | null }) => {

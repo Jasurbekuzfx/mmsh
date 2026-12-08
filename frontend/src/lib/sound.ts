@@ -1,7 +1,8 @@
 /**
  * Custom audio notification & Spotlight funny-voice engine for MMSH BOARD.
- * Uses a single shared unlocked HTMLAudioElement for Spotlight voices so
- * browser autoplay policies never block dynamically selected MP3 files.
+ * Uses Web Audio API (AudioContext + decodeAudioData + GainNode) for Spotlight
+ * MP3s so once unlocked on a single click, any voice-01..10.mp3 plays reliably
+ * at exact 0-100% volume with zero autoplay blocks or load() race errors.
  */
 
 const SOUNDS = {
@@ -28,10 +29,25 @@ export const SPOTLIGHT_VOICES = [
 type SoundKey = keyof typeof SOUNDS;
 
 const audioPool: Partial<Record<SoundKey, HTMLAudioElement>> = {};
-let spotlightPlayer: HTMLAudioElement | null = null;
+const decodedBufferCache = new Map<string, AudioBuffer>();
+let audioCtx: AudioContext | null = null;
+let activeBufferSource: AudioBufferSourceNode | null = null;
+let activeFallbackEl: HTMLAudioElement | null = null;
 let unlocked = false;
 let playChain: Promise<void> = Promise.resolve();
 let lastClientRandomFile = '';
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx || audioCtx.state === 'closed') {
+    audioCtx = new Ctx();
+  }
+  return audioCtx;
+}
 
 function getAudio(key: SoundKey): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null;
@@ -44,40 +60,29 @@ function getAudio(key: SoundKey): HTMLAudioElement | null {
   return audioPool[key]!;
 }
 
-function getSharedSpotlightPlayer(): HTMLAudioElement | null {
-  if (typeof window === 'undefined') return null;
-  if (!spotlightPlayer) {
-    spotlightPlayer = new Audio('/sounds/spotlight/voice-01.mp3');
-    spotlightPlayer.preload = 'auto';
-    spotlightPlayer.volume = 0.85;
-  }
-  return spotlightPlayer;
-}
-
 /**
- * Unlocks all audio players (including the shared Spotlight player) on first user gesture.
+ * Unlocks Web AudioContext & HTMLAudioElements on first user gesture.
  */
 export async function unlockAudio(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   let anyOk = false;
 
-  // 1. Unlock shared Spotlight player first so any voice-01..10.mp3 can play without autoplay blocks
-  const sp = getSharedSpotlightPlayer();
-  if (sp) {
+  // 1. Resume Web AudioContext (guarantees all future Spotlight MP3s play without autoplay block)
+  const ctx = getAudioContext();
+  if (ctx) {
     try {
-      sp.muted = true;
-      sp.currentTime = 0;
-      await sp.play();
-      sp.pause();
-      sp.currentTime = 0;
-      sp.muted = false;
-      anyOk = true;
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      if (ctx.state === 'running') {
+        anyOk = true;
+      }
     } catch {
-      // ignore until user interacts
+      // ignore
     }
   }
 
-  // 2. Unlock reminder/ringtone audio elements
+  // 2. Unlock reminder/ringtone HTMLAudio elements
   for (const key of Object.keys(SOUNDS) as SoundKey[]) {
     const el = getAudio(key);
     if (!el) continue;
@@ -91,7 +96,7 @@ export async function unlockAudio(): Promise<boolean> {
       el.muted = prevMuted;
       anyOk = true;
     } catch {
-      // ignore until user interacts
+      // ignore
     }
   }
 
@@ -100,7 +105,7 @@ export async function unlockAudio(): Promise<boolean> {
 }
 
 export function isAudioUnlocked(): boolean {
-  return unlocked;
+  return unlocked || audioCtx?.state === 'running';
 }
 
 function playSingle(key: SoundKey): Promise<void> {
@@ -147,36 +152,105 @@ function enqueueSequence(keys: SoundKey[]): Promise<boolean> {
  * Stops any currently playing spotlight voice cleanly before starting a new one.
  */
 export function stopSpotlightVoice(): void {
-  if (spotlightPlayer) {
+  if (activeBufferSource) {
     try {
-      spotlightPlayer.pause();
-      spotlightPlayer.currentTime = 0;
+      activeBufferSource.stop();
+      activeBufferSource.disconnect();
+    } catch {
+      // ignore if already stopped
+    }
+    activeBufferSource = null;
+  }
+  if (activeFallbackEl) {
+    try {
+      activeFallbackEl.pause();
+      activeFallbackEl.currentTime = 0;
     } catch {
       // ignore
     }
+    activeFallbackEl = null;
   }
 }
 
-async function tryPlayOnSharedPlayer(file: string, volume: number): Promise<boolean> {
-  const player = getSharedSpotlightPlayer();
-  if (!player) return false;
+async function fetchAndDecodeBuffer(file: string, ctx: AudioContext): Promise<AudioBuffer | null> {
+  const cached = decodedBufferCache.get(file);
+  if (cached) return cached;
 
   try {
-    player.pause();
-    const targetSrc = `/sounds/spotlight/${file}`;
-    if (!player.src.endsWith(targetSrc)) {
-      player.src = targetSrc;
-      player.load();
+    const res = await fetch(`/sounds/spotlight/${file}`);
+    if (!res.ok) return null;
+    const contentType = res.headers.get('content-type') || '';
+    // Guard against SPA fallback returning index.html for missing voice-09/10
+    if (contentType.includes('text/html')) return null;
+
+    const arrayBuf = await res.arrayBuffer();
+    const audioBuf = await ctx.decodeAudioData(arrayBuf.slice(0));
+    decodedBufferCache.set(file, audioBuf);
+    return audioBuf;
+  } catch {
+    return null;
+  }
+}
+
+async function tryPlaySpotlightViaWebAudio(file: string, volume: number): Promise<boolean> {
+  const ctx = getAudioContext();
+  if (!ctx) return false;
+
+  try {
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
     }
-    player.muted = false;
-    player.volume = Math.max(0, Math.min(1, volume));
-    player.currentTime = 0;
-    await player.play();
+    if (ctx.state !== 'running') return false;
+
+    const buffer = await fetchAndDecodeBuffer(file, ctx);
+    if (!buffer) return false;
+
+    stopSpotlightVoice();
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+
+    const gainNode = ctx.createGain();
+    gainNode.gain.setValueAtTime(Math.max(0, Math.min(1, volume)), ctx.currentTime);
+
+    source.connect(gainNode);
+    gainNode.connect(ctx.destination);
+
+    source.onended = () => {
+      if (activeBufferSource === source) activeBufferSource = null;
+    };
+
+    activeBufferSource = source;
+    source.start(0);
     unlocked = true;
     return true;
   } catch {
     return false;
   }
+}
+
+async function tryPlaySpotlightViaHtmlAudio(file: string, volume: number): Promise<boolean> {
+  try {
+    stopSpotlightVoice();
+    const el = new Audio(`/sounds/spotlight/${file}`);
+    el.volume = Math.max(0, Math.min(1, volume));
+    activeFallbackEl = el;
+    el.onended = () => {
+      if (activeFallbackEl === el) activeFallbackEl = null;
+    };
+    await el.play();
+    unlocked = true;
+    return true;
+  } catch {
+    activeFallbackEl = null;
+    return false;
+  }
+}
+
+async function playSpotlightFile(file: string, volume: number): Promise<boolean> {
+  const webOk = await tryPlaySpotlightViaWebAudio(file, volume);
+  if (webOk) return true;
+  return tryPlaySpotlightViaHtmlAudio(file, volume);
 }
 
 /**
@@ -192,7 +266,7 @@ export async function playSpotlightVoice(
   if (vol <= 0) return false;
 
   const target = voiceFile || 'voice-01.mp3';
-  const ok = await tryPlayOnSharedPlayer(target, vol);
+  const ok = await playSpotlightFile(target, vol);
   if (ok) {
     lastClientRandomFile = target;
     return true;
@@ -204,7 +278,7 @@ export async function playSpotlightVoice(
     .filter((f) => f !== target && f !== lastClientRandomFile);
 
   const fallback = fallbacks[Math.floor(Math.random() * fallbacks.length)] || 'voice-01.mp3';
-  const fallbackOk = await tryPlayOnSharedPlayer(fallback, vol);
+  const fallbackOk = await playSpotlightFile(fallback, vol);
   if (fallbackOk) {
     lastClientRandomFile = fallback;
   }
