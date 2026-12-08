@@ -79,7 +79,13 @@ export const TelegramAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
           tg.setBackgroundColor?.('#F8F8FF');
         }
 
-        const initData = tg?.initData || '';
+        let initData = tg?.initData || '';
+        if (!initData) {
+          // Fallback: extract tgWebAppData from URL hash if script loaded slowly
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+          const fromHash = hashParams.get('tgWebAppData');
+          if (fromHash) initData = fromHash;
+        }
         const res = await apiRequest<{ token: string; user: User; devMode?: boolean }>(
           '/api/auth/telegram',
           {

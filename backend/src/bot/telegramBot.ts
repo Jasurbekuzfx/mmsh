@@ -52,14 +52,20 @@ export function startTelegramBot(): void {
 
   const mainKeyboard = () =>
     Markup.keyboard([
-      [Markup.button.webApp('📱 MMSH APP — Web App ochish', buildAppUrl('/app'))],
-      [
-        Markup.button.webApp('➕ Yangi yuk joylashtirish', buildAppUrl('/app/add-cargo')),
-        Markup.button.webApp('📦 Mening yuklarim', buildAppUrl('/app/my-cargos')),
-      ],
+      ['📱 MMSH APP — Web App ochish'],
+      ['➕ Yangi yuk joylashtirish', '📦 Mening yuklarim'],
       ['📊 Aktual yuklar soni', '🗂 Arxivni ko‘rish'],
       ['📈 Statistika', '👤 Profil'],
     ]).resize();
+
+  const webAppInlineMenu = () =>
+    Markup.inlineKeyboard([
+      [Markup.button.webApp('📱 MMSH APP — Bosh sahifa', buildAppUrl('/app'))],
+      [
+        Markup.button.webApp('➕ Yangi yuk qo‘shish', buildAppUrl('/app/add-cargo')),
+        Markup.button.webApp('📦 Mening yuklarim', buildAppUrl('/app/my-cargos')),
+      ],
+    ]);
 
   bot.start(async (ctx) => {
     const user = await ensureTelegramUser(ctx);
@@ -73,13 +79,59 @@ export function startTelegramBot(): void {
     await ctx.reply(
       `🚛 *MMSH BOARD BOT* ga xush kelibsiz, *${ctx.from.first_name}*!\n\n` +
         `_Smart Logistics. Real-Time Control._\n\n` +
-        `📌 Hozirgi aktual yuklar: *${activeCount} ta*\n` +
-        `Quyidagi tugmalar orqali MMSH APP ni oching yoki tezkor ma‘lumotlarni ko‘ring:`,
+        `📌 Hozirgi aktual yuklar: *${activeCount} ta*`,
       {
         parse_mode: 'Markdown',
         ...mainKeyboard(),
       }
     );
+
+    await ctx.reply('📲 *MMSH APP* ni ochish uchun quyidagi tugmalardan birini bosing:', {
+      parse_mode: 'Markdown',
+      ...webAppInlineMenu(),
+    });
+  });
+
+  bot.hears('📱 MMSH APP — Web App ochish', async (ctx) => {
+    const user = await ensureTelegramUser(ctx);
+    if (user?.isBlocked) {
+      await ctx.reply('⛔ Hisobingiz bloklangan.');
+      return;
+    }
+    await ctx.reply('📱 *MMSH APP* — ilovani ochish:', {
+      parse_mode: 'Markdown',
+      ...webAppInlineMenu(),
+    });
+  });
+
+  bot.hears('➕ Yangi yuk joylashtirish', async (ctx) => {
+    const user = await ensureTelegramUser(ctx);
+    if (user?.isBlocked) {
+      await ctx.reply('⛔ Hisobingiz bloklangan.');
+      return;
+    }
+    await ctx.reply('➕ Yangi yuk joylashtirish formasini oching:', {
+      ...Markup.inlineKeyboard([
+        [Markup.button.webApp('➕ Yangi yuk qo‘shish', buildAppUrl('/app/add-cargo'))],
+      ]),
+    });
+  });
+
+  bot.hears('📦 Mening yuklarim', async (ctx) => {
+    const user = await ensureTelegramUser(ctx);
+    if (!user || user.isBlocked) {
+      await ctx.reply('⛔ Ruxsat etilmagan.');
+      return;
+    }
+    const myActive = await prisma.cargo.count({
+      where: { ownerId: user.id, status: CargoStatus.ACTIVE },
+    });
+    await ctx.reply(`📦 Sizda hozir *${myActive} ta* faol yuk mavjud:`, {
+      parse_mode: 'Markdown',
+      ...Markup.inlineKeyboard([
+        [Markup.button.webApp('📦 Mening yuklarimni ochish', buildAppUrl('/app/my-cargos'))],
+      ]),
+    });
   });
 
   bot.hears('📊 Aktual yuklar soni', async (ctx) => {
@@ -196,8 +248,19 @@ export function startTelegramBot(): void {
 
   bot
     .launch()
-    .then(() => {
+    .then(async () => {
       console.log('[MMSH BOT] Telegram bot muvaffaqiyatli ishga tushdi!');
+      try {
+        await bot.telegram.setChatMenuButton({
+          menuButton: {
+            type: 'web_app',
+            text: 'MMSH APP',
+            web_app: { url: buildAppUrl('/app') },
+          },
+        });
+      } catch (e) {
+        console.warn('[MMSH BOT] Menu button o‘rnatishda ogohlantirish:', e);
+      }
     })
     .catch((err) => {
       console.error('[MMSH BOT] Botni ishga tushirishda xatolik:', err.message);
