@@ -141,7 +141,7 @@ export const BoardPage: React.FC = () => {
       });
     });
 
-    socket.on(SOCKET_EVENTS.CARGO_CLOSED, (payload: { id: string }) => {
+    socket.on(SOCKET_EVENTS.CARGO_CLOSED, (payload: { id: string; deleted?: boolean }) => {
       queryClient.setQueryData<BoardPayload>(['board-data'], (prev) => {
         if (!prev) return prev;
         const exists = prev.cargos.some((c) => c.id === payload.id);
@@ -151,7 +151,8 @@ export const BoardPage: React.FC = () => {
           stats: {
             ...prev.stats,
             activeCount: exists ? Math.max(0, prev.stats.activeCount - 1) : prev.stats.activeCount,
-            archiveCount: prev.stats.archiveCount + (exists ? 1 : 0),
+            archiveCount:
+              !payload.deleted && exists ? prev.stats.archiveCount + 1 : prev.stats.archiveCount,
           },
         };
       });

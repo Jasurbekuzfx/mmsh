@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { CargoStatus, TruckType, UserRole } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, AuthRequest, requireAdmin } from '../middleware/auth';
 import { emitEvent, SOCKET_EVENTS } from '../services/socket';
 import { ensureSystemSettings } from '../services/reminderScheduler';
 import { logAudit } from '../lib/audit';
@@ -367,6 +367,47 @@ router.post('/:id/close', authenticate, async (req: AuthRequest, res: Response) 
   } catch (err) {
     console.error('[Cargos] Close error:', err);
     res.status(500).json({ error: 'Yukni yopishda xatolik yuz berdi' });
+  }
+});
+
+// DELETE /api/cargos/:id — Permanently delete cargo (Admin ONLY)
+router.delete('/:id', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.cargo.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ error: 'Yuk topilmadi' });
+      return;
+    }
+
+    await prisma.$transaction([
+      prisma.cargoArchive.deleteMany({ where: { cargoId: id } }),
+      prisma.cargo.delete({ where: { id } }),
+    ]);
+
+    emitEvent(SOCKET_EVENTS.CARGO_CLOSED, {
+      id: existing.id,
+      code: existing.code,
+      deleted: true,
+    });
+
+    await logAudit({
+      actorId: req.user!.id,
+      actorName: `${req.user!.firstName} ${req.user!.lastName ?? ''}`.trim(),
+      action: 'CARGO_DELETED',
+      entityType: 'Cargo',
+      entityId: existing.id,
+      details: {
+        code: existing.code,
+        route: `${existing.origin} → ${existing.destination}`,
+      },
+      ipAddress: req.ip,
+    });
+
+    res.json({ deleted: true, id: existing.id });
+  } catch (err) {
+    console.error('[Cargos] Delete error:', err);
+    res.status(500).json({ error: 'Yukni o‘chirishda xatolik yuz berdi' });
   }
 });
 

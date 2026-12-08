@@ -1,16 +1,28 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { FileSpreadsheet, Search } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { FileSpreadsheet, Search, Trash2 } from 'lucide-react';
 import { apiRequest, downloadArchiveExcel } from '../lib/api';
 import { formatDateTime, getTruckMeta, TRUCK_TYPES } from '../lib/format';
 import { CargoArchiveItem } from '../types';
+import { ConfirmModal } from '../components/ConfirmModal';
 
 export const AdminArchivePage: React.FC = () => {
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [truckType, setTruckType] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [deletingTarget, setDeletingTarget] = useState<CargoArchiveItem | null>(null);
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest(`/api/archive/${id}`, { method: 'DELETE', scope: 'admin' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-archive'] });
+      setDeletingTarget(null);
+    },
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-archive', search, truckType, fromDate, toDate],
@@ -107,18 +119,19 @@ export const AdminArchivePage: React.FC = () => {
                 <th className="px-4 py-3.5">Joylashtirgan</th>
                 <th className="px-4 py-3.5">Joylashtirilgan vaqt</th>
                 <th className="px-4 py-3.5">Yopilgan vaqt</th>
+                <th className="px-4 py-3.5 text-right">Amal</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#6335F5]/8">
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center text-[#77749A]">
+                  <td colSpan={9} className="px-6 py-12 text-center text-[#77749A]">
                     Yuklanmoqda...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center text-[#77749A]">
+                  <td colSpan={9} className="px-6 py-12 text-center text-[#77749A]">
                     Arxivda ma‘lumot topilmadi
                   </td>
                 </tr>
@@ -148,6 +161,16 @@ export const AdminArchivePage: React.FC = () => {
                       <td className="px-4 py-3.5 text-xs font-semibold text-emerald-700">
                         {formatDateTime(item.closedAt)}
                       </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <button
+                          onClick={() => setDeletingTarget(item)}
+                          title="Arxivdan o‘chirish"
+                          className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-100 transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>O‘chirish</span>
+                        </button>
+                      </td>
                     </tr>
                   );
                 })
@@ -156,6 +179,21 @@ export const AdminArchivePage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(deletingTarget)}
+        title="Arxiv yozuvini o‘chirish"
+        description={
+          deletingTarget
+            ? `${deletingTarget.cargoCode} (${deletingTarget.origin} → ${deletingTarget.destination}) yozuvini arxivdan butunlay o‘chirmoqchimisiz?`
+            : ''
+        }
+        confirmLabel="Ha, o‘chirish"
+        danger={true}
+        loading={deleteMutation.isPending}
+        onCancel={() => setDeletingTarget(null)}
+        onConfirm={() => deletingTarget && deleteMutation.mutate(deletingTarget.id)}
+      />
     </div>
   );
 };

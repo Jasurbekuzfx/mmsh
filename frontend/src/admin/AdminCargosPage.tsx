@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Edit3, Search, X } from 'lucide-react';
+import { CheckCircle2, Edit3, Search, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { formatDate, formatTime, getTruckMeta, TRUCK_TYPES } from '../lib/format';
 import { Cargo, TruckType } from '../types';
@@ -11,6 +11,7 @@ export const AdminCargosPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [truckType, setTruckType] = useState('');
   const [closingTarget, setClosingTarget] = useState<Cargo | null>(null);
+  const [deletingTarget, setDeletingTarget] = useState<Cargo | null>(null);
   const [editing, setEditing] = useState<Cargo | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -31,6 +32,15 @@ export const AdminCargosPage: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-cargos'] });
       setClosingTarget(null);
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest(`/api/cargos/${id}`, { method: 'DELETE', scope: 'admin' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-cargos'] });
+      setDeletingTarget(null);
     },
   });
 
@@ -158,6 +168,14 @@ export const AdminCargosPage: React.FC = () => {
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             <span>Yopish</span>
                           </button>
+                          <button
+                            onClick={() => setDeletingTarget(c)}
+                            title="Butunlay o‘chirish"
+                            className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-100 transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>O‘chirish</span>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -191,6 +209,21 @@ export const AdminCargosPage: React.FC = () => {
         loading={closeMutation.isPending}
         onCancel={() => setClosingTarget(null)}
         onConfirm={() => closingTarget && closeMutation.mutate(closingTarget.id)}
+      />
+
+      <ConfirmModal
+        open={Boolean(deletingTarget)}
+        title="Yukni butunlay o‘chirish"
+        description={
+          deletingTarget
+            ? `${deletingTarget.code} (${deletingTarget.origin} → ${deletingTarget.destination}) yukini bazadan butunlay o‘chirmoqchimisiz? Bu amalni ortga qaytarib bo‘lmaydi.`
+            : ''
+        }
+        confirmLabel="Ha, o‘chirish"
+        danger={true}
+        loading={deleteMutation.isPending}
+        onCancel={() => setDeletingTarget(null)}
+        onConfirm={() => deletingTarget && deleteMutation.mutate(deletingTarget.id)}
       />
     </div>
   );

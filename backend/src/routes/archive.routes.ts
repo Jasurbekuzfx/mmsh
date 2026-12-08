@@ -144,4 +144,39 @@ router.get('/export', authenticate, requireAdmin, async (req: AuthRequest, res: 
   }
 });
 
+// DELETE /api/archive/:id — Delete archived cargo (Admin ONLY)
+router.delete('/:id', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.cargoArchive.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ error: 'Arxiv yozuvi topilmadi' });
+      return;
+    }
+
+    await prisma.$transaction([
+      prisma.cargoArchive.delete({ where: { id } }),
+      prisma.cargo.deleteMany({ where: { id: existing.cargoId } }),
+    ]);
+
+    await logAudit({
+      actorId: req.user!.id,
+      actorName: `${req.user!.firstName} ${req.user!.lastName ?? ''}`.trim(),
+      action: 'ARCHIVE_DELETED',
+      entityType: 'CargoArchive',
+      entityId: existing.id,
+      details: {
+        code: existing.cargoCode,
+        route: `${existing.origin} → ${existing.destination}`,
+      },
+      ipAddress: req.ip,
+    });
+
+    res.json({ deleted: true, id: existing.id });
+  } catch (err) {
+    console.error('[Archive] Delete error:', err);
+    res.status(500).json({ error: 'Arxiv yozuvini o‘chirishda xatolik' });
+  }
+});
+
 export default router;
