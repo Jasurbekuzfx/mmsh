@@ -1,9 +1,7 @@
 /**
  * Custom audio notification & Spotlight funny-voice engine for MMSH BOARD.
- * - New cargo:   ringtone.m4a -> cargo-created.wav
- * - Cargo closed: ringtone.m4a -> cargo-closed.wav
- * - Reminder:    ringtone.m4a -> reminder-voice.mp3
- * - Spotlight:   random voice-01.mp3 .. voice-10.mp3 (never overlaps, auto-fallback if missing)
+ * Uses a single shared unlocked HTMLAudioElement for Spotlight voices so
+ * browser autoplay policies never block dynamically selected MP3 files.
  */
 
 const SOUNDS = {
@@ -30,8 +28,7 @@ export const SPOTLIGHT_VOICES = [
 type SoundKey = keyof typeof SOUNDS;
 
 const audioPool: Partial<Record<SoundKey, HTMLAudioElement>> = {};
-const spotlightPool = new Map<string, HTMLAudioElement>();
-let activeSpotlightAudio: HTMLAudioElement | null = null;
+let spotlightPlayer: HTMLAudioElement | null = null;
 let unlocked = false;
 let playChain: Promise<void> = Promise.resolve();
 let lastClientRandomFile = '';
@@ -47,26 +44,41 @@ function getAudio(key: SoundKey): HTMLAudioElement | null {
   return audioPool[key]!;
 }
 
-function getSpotlightAudio(file: string): HTMLAudioElement | null {
+function getSharedSpotlightPlayer(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null;
-  let el = spotlightPool.get(file);
-  if (!el) {
-    el = new Audio(`/sounds/spotlight/${file}`);
-    el.preload = 'auto';
-    spotlightPool.set(file, el);
+  if (!spotlightPlayer) {
+    spotlightPlayer = new Audio('/sounds/spotlight/voice-01.mp3');
+    spotlightPlayer.preload = 'auto';
+    spotlightPlayer.volume = 0.85;
   }
-  return el;
+  return spotlightPlayer;
 }
 
 /**
- * Preloads spotlight voices & unlocks HTML5 Audio elements on first user gesture.
+ * Unlocks all audio players (including the shared Spotlight player) on first user gesture.
  */
 export async function unlockAudio(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  const keys = Object.keys(SOUNDS) as SoundKey[];
   let anyOk = false;
 
-  for (const key of keys) {
+  // 1. Unlock shared Spotlight player first so any voice-01..10.mp3 can play without autoplay blocks
+  const sp = getSharedSpotlightPlayer();
+  if (sp) {
+    try {
+      sp.muted = true;
+      sp.currentTime = 0;
+      await sp.play();
+      sp.pause();
+      sp.currentTime = 0;
+      sp.muted = false;
+      anyOk = true;
+    } catch {
+      // ignore until user interacts
+    }
+  }
+
+  // 2. Unlock reminder/ringtone audio elements
+  for (const key of Object.keys(SOUNDS) as SoundKey[]) {
     const el = getAudio(key);
     if (!el) continue;
     try {
@@ -81,11 +93,6 @@ export async function unlockAudio(): Promise<boolean> {
     } catch {
       // ignore until user interacts
     }
-  }
-
-  // Preload spotlight audio objects without failing if voice-09/10 not yet uploaded
-  for (const v of SPOTLIGHT_VOICES) {
-    getSpotlightAudio(v.file);
   }
 
   if (anyOk) unlocked = true;
@@ -140,59 +147,41 @@ function enqueueSequence(keys: SoundKey[]): Promise<boolean> {
  * Stops any currently playing spotlight voice cleanly before starting a new one.
  */
 export function stopSpotlightVoice(): void {
-  if (activeSpotlightAudio) {
+  if (spotlightPlayer) {
     try {
-      activeSpotlightAudio.pause();
-      activeSpotlightAudio.currentTime = 0;
+      spotlightPlayer.pause();
+      spotlightPlayer.currentTime = 0;
     } catch {
       // ignore
     }
-    activeSpotlightAudio = null;
   }
 }
 
-function tryPlaySpotlightFile(file: string, volume: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const el = getSpotlightAudio(file);
-    if (!el) {
-      resolve(false);
-      return;
+async function tryPlayOnSharedPlayer(file: string, volume: number): Promise<boolean> {
+  const player = getSharedSpotlightPlayer();
+  if (!player) return false;
+
+  try {
+    player.pause();
+    const targetSrc = `/sounds/spotlight/${file}`;
+    if (!player.src.endsWith(targetSrc)) {
+      player.src = targetSrc;
+      player.load();
     }
-
-    const cleanup = () => {
-      el.removeEventListener('error', onError);
-    };
-
-    const onError = () => {
-      cleanup();
-      if (activeSpotlightAudio === el) activeSpotlightAudio = null;
-      resolve(false);
-    };
-
-    el.addEventListener('error', onError, { once: true });
-    el.muted = false;
-    el.volume = Math.max(0, Math.min(1, volume));
-    el.currentTime = 0;
-    activeSpotlightAudio = el;
-
-    el.play()
-      .then(() => {
-        unlocked = true;
-        cleanup();
-        resolve(true);
-      })
-      .catch(() => {
-        cleanup();
-        if (activeSpotlightAudio === el) activeSpotlightAudio = null;
-        resolve(false);
-      });
-  });
+    player.muted = false;
+    player.volume = Math.max(0, Math.min(1, volume));
+    player.currentTime = 0;
+    await player.play();
+    unlocked = true;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Plays a specific spotlight MP3 file at the configured 0-100 volume.
- * If the requested file does not exist (e.g. voice-09/10 not yet uploaded),
- * automatically falls back to an available voice without throwing an error.
+ * Falls back cleanly to an available voice (01..08) if a file is missing.
  */
 export async function playSpotlightVoice(
   voiceFile?: string,
@@ -203,19 +192,19 @@ export async function playSpotlightVoice(
   if (vol <= 0) return false;
 
   const target = voiceFile || 'voice-01.mp3';
-  const ok = await tryPlaySpotlightFile(target, vol);
+  const ok = await tryPlayOnSharedPlayer(target, vol);
   if (ok) {
     lastClientRandomFile = target;
     return true;
   }
 
-  // Fallback to an available voice (01..08) if requested file was missing
+  // Fallback to an available voice (01..08)
   const fallbacks = SPOTLIGHT_VOICES.slice(0, 8)
     .map((v) => v.file)
     .filter((f) => f !== target && f !== lastClientRandomFile);
 
   const fallback = fallbacks[Math.floor(Math.random() * fallbacks.length)] || 'voice-01.mp3';
-  const fallbackOk = await tryPlaySpotlightFile(fallback, vol);
+  const fallbackOk = await tryPlayOnSharedPlayer(fallback, vol);
   if (fallbackOk) {
     lastClientRandomFile = fallback;
   }
@@ -229,9 +218,9 @@ export async function playRandomSpotlightVoice(volumePercent = 85): Promise<{
   played: boolean;
   file: string;
 }> {
-  const candidates = SPOTLIGHT_VOICES.map((v) => v.file).filter(
-    (f) => f !== lastClientRandomFile
-  );
+  const candidates = SPOTLIGHT_VOICES.slice(0, 8)
+    .map((v) => v.file)
+    .filter((f) => f !== lastClientRandomFile);
   const chosen = candidates[Math.floor(Math.random() * candidates.length)] || 'voice-01.mp3';
   const played = await playSpotlightVoice(chosen, volumePercent);
   return { played, file: lastClientRandomFile || chosen };
@@ -244,23 +233,14 @@ export async function playReminderSound(): Promise<boolean> {
   return enqueueSequence(['ringtone', 'reminderVoice']);
 }
 
-/**
- * New cargo sound: ringtone immediately followed by "yangi yuk aniqlandi" voice.
- */
 export async function playNewCargoSound(): Promise<boolean> {
   return enqueueSequence(['ringtone', 'cargoCreated']);
 }
 
-/**
- * Cargo closed sound: ringtone immediately followed by "yuk yopildi" voice.
- */
 export async function playCargoClosedSound(): Promise<boolean> {
   return enqueueSequence(['ringtone', 'cargoClosed']);
 }
 
-/**
- * Legacy helper kept for compatibility.
- */
 export async function playSpotlightSound(): Promise<boolean> {
   return playSpotlightVoice(undefined, 85);
 }

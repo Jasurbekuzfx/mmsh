@@ -141,7 +141,10 @@ export const BoardPage: React.FC = () => {
   useEffect(() => {
     const handleUnlock = async () => {
       const ok = await unlockAudio();
-      if (ok) setAudioReady(true);
+      if (ok) {
+        setAudioReady(true);
+        socketRef.current?.emit('board:claim-audio-host');
+      }
     };
     window.addEventListener('pointerdown', handleUnlock, { once: true });
     window.addEventListener('keydown', handleUnlock, { once: true });
@@ -535,6 +538,7 @@ export const BoardPage: React.FC = () => {
                 onClick={async () => {
                   const ok = await unlockAudio();
                   setAudioReady(ok);
+                  socketRef.current?.emit('board:claim-audio-host');
                   if (ok) playReminderSound();
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-extrabold text-amber-700 hover:bg-amber-100 transition-colors animate-pulse"
