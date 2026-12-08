@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum CargoStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum TruckType {
+  TENT
+  REF
+  MEGA
+  CONTAINER
+}
+
+enum ReminderMode {
+  ALL_ACTIVE
+  PER_CARGO
+  URGENT_ONLY
+}
+
+model User {
+  id           String    @id @default(cuid())
+  telegramId   String?   @unique
+  username     String?   @unique
+  firstName    String
+  lastName     String?
+  phone        String?
+  role         UserRole  @default(USER)
+  passwordHash String?
+  isBlocked    Boolean   @default(false)
+  isOnline     Boolean   @default(false)
+  lastSeenAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  cargos       Cargo[]   @relation("CargoOwner")
+  closedCargos Cargo[]   @relation("CargoCloser")
+  auditLogs    AuditLog[]
+
+  @@index([telegramId])
+  @@index([role])
+}
+
+model Cargo {
+  id             String      @id @default(cuid())
+  seqNumber      Int         @unique @default(autoincrement())
+  code           String      @unique
+  origin         String
+  destination    String
+  cargoType      String
+  description    String
+  truckType      TruckType
+  weight         String
+  volume         String
+  loadingDate    DateTime
+  phone          String
+  notes          String?
+  status         CargoStatus @default(ACTIVE)
+  ownerId        String
+  owner          User        @relation("CargoOwner", fields: [ownerId], references: [id])
+  closedById     String?
+  closedBy       User?       @relation("CargoCloser", fields: [closedById], references: [id])
+  closedAt       DateTime?
+  lastRemindedAt DateTime?
+  reminderCount  Int         @default(0)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  archive        CargoArchive?
+  reminderLogs   ReminderLog[]
+
+  @@index([status])
+  @@index([ownerId])
+  @@index([truckType])
+  @@index([loadingDate])
+  @@index([createdAt])
+}
+
+model CargoArchive {
+  id           String    @id @default(cuid())
+  cargoId      String    @unique
+  cargo        Cargo     @relation(fields: [cargoId], references: [id])
+  cargoCode    String
+  origin       String
+  destination  String
+  cargoType    String
+  description  String
+  truckType    TruckType
+  weight       String
+  volume       String
+  loadingDate  DateTime
+  phone        String
+  notes        String?
+  ownerId      String
+  ownerName    String
+  closedById   String
+  closedByName String
+  postedAt     DateTime
+  closedAt     DateTime  @default(now())
+
+  @@index([closedAt])
+  @@index([ownerId])
+  @@index([truckType])
+}
+
+model SystemSettings {
+  id                      Int          @id @default(1)
+  companyName             String       @default("MMSh Logistika")
+  reminderIntervalMinutes Int          @default(5)
+  soundEnabled            Boolean      @default(true)
+  visualEnabled           Boolean      @default(true)
+  reminderStartTime       String       @default("08:00")
+  reminderEndTime         String       @default("22:00")
+  reminderMode            ReminderMode @default(ALL_ACTIVE)
+  remindersActive         Boolean      @default(true)
+  nextReminderAt          DateTime?
+  updatedAt               DateTime     @updatedAt
+}
+
+model ReminderLog {
+  id              String   @id @default(cuid())
+  triggerKey      String   @unique
+  cargoId         String?
+  cargo           Cargo?   @relation(fields: [cargoId], references: [id], onDelete: SetNull)
+  cargoCount      Int      @default(0)
+  intervalMinutes Int
+  mode            ReminderMode
+  message         String
+  soundPlayed     Boolean  @default(true)
+  visualShown     Boolean  @default(true)
+  triggeredAt     DateTime @default(now())
+
+  @@index([triggeredAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorName  String
+  action     String
+  entityType String
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action])
+  @@index([actorId])
+}
