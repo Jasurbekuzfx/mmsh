@@ -32,6 +32,8 @@ app.use(
 app.use(express.json({ limit: '2mb' }));
 
 // Health check
+app.get('/health', (_req, res) => res.status(200).send('ok'));
+
 app.get('/api/health', async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
@@ -74,6 +76,22 @@ httpServer.listen(env.port, '0.0.0.0', () => {
   `);
   startReminderScheduler();
   startTelegramBot();
+
+  const renderUrl = process.env.RENDER_EXTERNAL_URL;
+  if (renderUrl) {
+    setInterval(async () => {
+      try {
+        const res = await fetch(`${renderUrl}/health`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        console.log('[KeepAlive] ping ok');
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error('[KeepAlive] ping error:', message);
+      }
+    }, 10 * 60 * 1000);
+  }
 });
 
 // Graceful shutdown

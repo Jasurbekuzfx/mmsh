@@ -4,6 +4,12 @@ import { env } from '../config/env';
 import { prisma } from '../lib/prisma';
 
 let botInstance: Telegraf | null = null;
+let isStopping = false;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function escapeMarkdown(text: string): string {
+  return text.replace(/([_*`\[])/g, '\\$1');
+}
 
 function buildAppUrl(path: string): string {
   const base = env.miniAppUrl.replace(/\/+$/, '');
@@ -47,8 +53,22 @@ export function startTelegramBot(): void {
     return;
   }
 
+  isStopping = false;
   const bot = new Telegraf(env.telegramBotToken);
   botInstance = bot;
+
+  bot.catch((err, ctx) => {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[MMSH BOT] Update xatosi (${ctx.updateType}):`, message);
+  });
+
+  // Bot buyruqlari va WebApp tugmalari faqat shaxsiy chatda ishlaydi (guruhlarda BUTTON_TYPE_INVALID xatosini oldini oladi)
+  bot.use(async (ctx, next) => {
+    if (ctx.chat && ctx.chat.type !== 'private') {
+      return;
+    }
+    return next();
+  });
 
   const mainKeyboard = () =>
     Markup.keyboard([
@@ -77,7 +97,7 @@ export function startTelegramBot(): void {
     const activeCount = await prisma.cargo.count({ where: { status: CargoStatus.ACTIVE } });
 
     await ctx.reply(
-      `🚛 *MMSH BOARD BOT* ga xush kelibsiz, *${ctx.from.first_name}*!\n\n` +
+      `🚛 *MMSH BOARD BOT* ga xush kelibsiz, *${escapeMarkdown(ctx.from.first_name)}*!\n\n` +
         `_Smart Logistics. Real-Time Control._\n\n` +
         `📌 Hozirgi aktual yuklar: *${activeCount} ta*`,
       {
@@ -181,7 +201,7 @@ export function startTelegramBot(): void {
 
     const lines = recentArchive.map(
       (item, idx) =>
-        `${idx + 1}. *${item.cargoCode}* | ${item.origin} → ${item.destination} (${item.truckType}, ${item.weight}${item.price ? `, 💰 ${item.price}` : ''})`
+        `${idx + 1}. *${escapeMarkdown(item.cargoCode)}* | ${escapeMarkdown(item.origin)} → ${escapeMarkdown(item.destination)} (${escapeMarkdown(item.truckType)}, ${escapeMarkdown(item.weight)}${item.price ? `, 💰 ${escapeMarkdown(item.price)}` : ''})`
     );
 
     await ctx.reply(
@@ -230,10 +250,13 @@ export function startTelegramBot(): void {
     const user = await ensureTelegramUser(ctx);
     if (!user) return;
 
+    const fullName = escapeMarkdown(`${user.firstName} ${user.lastName ?? ''}`.trim());
+    const usernameDisplay = user.username ? `@${escapeMarkdown(user.username)}` : '—';
+
     await ctx.reply(
       `👤 *Foydalanuvchi profili*\n\n` +
-        `• Ism: *${user.firstName} ${user.lastName ?? ''}*\n` +
-        `• Username: ${user.username ? '@' + user.username : '—'}\n` +
+        `• Ism: *${fullName}*\n` +
+        `• Username: ${usernameDisplay}\n` +
         `• Telegram ID: \`${user.telegramId}\`\n` +
         `• Rol: *${user.role}*\n` +
         `• Holat: ${user.isBlocked ? '🔴 Bloklangan' : '🟢 Faol'}`,
@@ -246,25 +269,35 @@ export function startTelegramBot(): void {
     );
   });
 
-  bot
-    .launch()
-    .then(async () => {
-      console.log('[MMSH BOT] Telegram bot muvaffaqiyatli ishga tushdi!');
-      try {
-        await bot.telegram.setChatMenuButton({
-          menuButton: {
-            type: 'web_app',
-            text: 'MMSH APP',
-            web_app: { url: buildAppUrl('/app') },
-          },
-        });
-      } catch (e) {
-        console.warn('[MMSH BOT] Menu button o‘rnatishda ogohlantirish:', e);
-      }
-    })
-    .catch((err) => {
-      console.error('[MMSH BOT] Botni ishga tushirishda xatolik:', err.message);
-    });
+  const launchWithRetry = () => {
+    if (isStopping) return;
+
+    bot
+      .launch({ dropPendingUpdates: true }, () => {
+        console.log('[MMSH BOT] Telegram bot muvaffaqiyatli ishga tushdi!');
+        bot.telegram
+          .setChatMenuButton({
+            menuButton: {
+              type: 'web_app',
+              text: 'MMSH APP',
+              web_app: { url: buildAppUrl('/app') },
+            },
+          })
+          .catch((e) => {
+            console.warn('[MMSH BOT] Menu button o‘rnatishda ogohlantirish:', e);
+          });
+      })
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error('[MMSH BOT] Bot polling to‘xtadi:', message);
+        if (!isStopping) {
+          console.log('[MMSH BOT] 10 soniyadan keyin qayta ulanishga harakat qilinadi...');
+          retryTimer = setTimeout(launchWithRetry, 10_000);
+        }
+      });
+  };
+
+  launchWithRetry();
 }
 
 export function getTelegramBot(): Telegraf | null {
@@ -272,8 +305,17 @@ export function getTelegramBot(): Telegraf | null {
 }
 
 export function stopTelegramBot(): void {
+  isStopping = true;
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
   if (botInstance) {
-    botInstance.stop('SIGTERM');
+    try {
+      botInstance.stop('SIGTERM');
+    } catch {
+      // Bot polling hali boshlanmagan yoki allaqachon to'xtagan bo'lishi mumkin
+    }
     botInstance = null;
   }
 }
