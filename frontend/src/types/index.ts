@@ -29,6 +29,7 @@ export interface Cargo {
   cargoType: string;
   description: string;
   truckType: TruckType;
+  truckTypes?: TruckType[];
   weight: string;
   volume: string;
   price?: string | null;
@@ -63,6 +64,7 @@ export interface CargoArchiveItem {
   cargoType: string;
   description: string;
   truckType: TruckType;
+  truckTypes?: TruckType[];
   weight: string;
   volume: string;
   price?: string | null;
@@ -122,6 +124,7 @@ export interface ReminderEventPayload {
     origin: string;
     destination: string;
     truckType: TruckType;
+  truckTypes?: TruckType[];
   }>;
 }
 

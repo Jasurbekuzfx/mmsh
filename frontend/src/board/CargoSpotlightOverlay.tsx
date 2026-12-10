@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { BellRing, Clock, MapPin, Phone, Scale, Truck, User as UserIcon } from 'lucide-react';
 import { SpotlightPayload } from '../types';
-import { formatDateTime, getTruckMeta } from '../lib/format';
+import { formatDateTime, getCargoTruckTypes, getTruckMeta } from '../lib/format';
 
 interface CargoSpotlightOverlayProps {
   spotlight: SpotlightPayload | null;
@@ -27,7 +27,11 @@ export const CargoSpotlightOverlay: React.FC<CargoSpotlightOverlayProps> = ({ sp
 
   const isVisible = Boolean(spotlight && remainingSec > 0);
   const cargo = spotlight?.cargo;
-  const truck = cargo ? getTruckMeta(cargo.truckType) : null;
+  const truckLabel = cargo
+    ? getCargoTruckTypes(cargo)
+        .map((t) => getTruckMeta(t).label)
+        .join(' / ')
+    : null;
   const ownerName = cargo
     ? `${cargo.owner.firstName} ${cargo.owner.lastName ?? ''}`.trim()
     : '';
@@ -36,7 +40,7 @@ export const CargoSpotlightOverlay: React.FC<CargoSpotlightOverlayProps> = ({ sp
 
   return (
     <AnimatePresence>
-      {isVisible && spotlight && cargo && truck && (
+      {isVisible && spotlight && cargo && truckLabel && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8">
           {/* Light translucent dim so surrounding cargos remain clearly visible */}
           <motion.div
@@ -120,7 +124,7 @@ export const CargoSpotlightOverlay: React.FC<CargoSpotlightOverlayProps> = ({ sp
                     <Truck className="h-3.5 w-3.5 text-[#6335F5]" />
                     Mashina
                   </span>
-                  <p className="mt-1 text-sm font-extrabold text-[#17143D]">{truck.label}</p>
+                  <p className="mt-1 text-sm font-extrabold text-[#17143D]">{truckLabel}</p>
                 </div>
 
                 <div className="rounded-2xl bg-[#F8F8FF] p-3 border border-[#6335F5]/10">

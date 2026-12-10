@@ -69,6 +69,7 @@ model Cargo {
   cargoType      String
   description    String
   truckType      TruckType
+  truckTypes     TruckType[] @default([])
   weight         String
   volume         String
   price          String?
@@ -107,6 +108,7 @@ model CargoArchive {
   cargoType    String
   description  String
   truckType    TruckType
+  truckTypes   TruckType[] @default([])
   weight       String
   volume       String
   price        String?

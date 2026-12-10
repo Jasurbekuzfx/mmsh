@@ -39,6 +39,16 @@ export function getTruckMeta(type: TruckType) {
   return TRUCK_TYPES.find((t) => t.value === type) || TRUCK_TYPES[0];
 }
 
+export function getCargoTruckTypes(item: {
+  truckType: TruckType;
+  truckTypes?: TruckType[] | null;
+}): TruckType[] {
+  if (item.truckTypes && item.truckTypes.length > 0) {
+    return item.truckTypes;
+  }
+  return [item.truckType];
+}
+
 export function formatDate(iso: string | Date): string {
   const d = typeof iso === 'string' ? new Date(iso) : iso;
   if (Number.isNaN(d.getTime())) return '—';

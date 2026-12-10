@@ -16,7 +16,7 @@ export const AddCargoPage: React.FC = () => {
   const [cargoType, setCargoType] = useState(CARGO_TYPE_PRESETS[0]);
   const [customCargoType, setCustomCargoType] = useState('');
   const [description, setDescription] = useState('');
-  const [truckType, setTruckType] = useState<TruckType>('TENT');
+  const [truckTypes, setTruckTypes] = useState<TruckType[]>(['TENT']);
   const [weight, setWeight] = useState('');
   const [volume, setVolume] = useState('');
   const [price, setPrice] = useState('');
@@ -27,6 +27,15 @@ export const AddCargoPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  const toggleTruckType = (type: TruckType) => {
+    setTruckTypes((prev) => {
+      if (prev.includes(type)) {
+        return prev.length > 1 ? prev.filter((t) => t !== type) : prev;
+      }
+      return [...prev, type];
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +57,8 @@ export const AddCargoPage: React.FC = () => {
           destination,
           cargoType: finalCargoType,
           description,
-          truckType,
+          truckType: truckTypes[0],
+          truckTypes,
           weight,
           volume,
           price: price.trim() || null,
@@ -171,16 +181,16 @@ export const AddCargoPage: React.FC = () => {
         {/* 5. Mashina turi */}
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#17143D]">
-            5. Mashina turi *
+            5. Mashina turi * <span className="font-normal text-[#77749A]">(bir nechtasini tanlash mumkin)</span>
           </label>
           <div className="grid grid-cols-2 gap-2">
             {TRUCK_TYPES.map((t) => {
-              const active = truckType === t.value;
+              const active = truckTypes.includes(t.value);
               return (
                 <button
                   key={t.value}
                   type="button"
-                  onClick={() => setTruckType(t.value)}
+                  onClick={() => toggleTruckType(t.value)}
                   className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-all ${
                     active
                       ? 'border-[#6335F5] bg-[#F2EFFF] text-[#6335F5] shadow-sm'
@@ -189,6 +199,7 @@ export const AddCargoPage: React.FC = () => {
                 >
                   <Truck className="h-4 w-4" />
                   <span>{t.label}</span>
+                  {active && <CheckCircle2 className="h-3.5 w-3.5" />}
                 </button>
               );
             })}

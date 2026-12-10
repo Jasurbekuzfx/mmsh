@@ -25,7 +25,8 @@ const cargoCreateSchema = z.object({
   destination: z.string().min(2, 'Qayerga kiritilishi shart'),
   cargoType: z.string().min(2, 'Yuk turi kiritilishi shart'),
   description: z.string().min(2, 'Yuk haqida ma‘lumot kiritilishi shart'),
-  truckType: z.nativeEnum(TruckType),
+  truckType: z.nativeEnum(TruckType).optional(),
+  truckTypes: z.array(z.nativeEnum(TruckType)).min(1, 'Kamida bitta mashina turi tanlang').optional(),
   weight: z.string().min(1, 'Og‘irligi kiritilishi shart'),
   volume: z.string().min(1, 'Hajmi kiritilishi shart'),
   price: z.string().optional().nullable(),
@@ -136,20 +137,31 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
       status: status === 'CLOSED' ? CargoStatus.CLOSED : CargoStatus.ACTIVE,
     };
 
+    const andFilters: Record<string, unknown>[] = [];
+
     if (truckType && Object.values(TruckType).includes(truckType as TruckType)) {
-      where.truckType = truckType as TruckType;
+      const tt = truckType as TruckType;
+      andFilters.push({
+        OR: [{ truckType: tt }, { truckTypes: { has: tt } }],
+      });
     }
 
     if (search && search.trim()) {
       const q = search.trim();
-      where.OR = [
-        { code: { contains: q, mode: 'insensitive' } },
-        { origin: { contains: q, mode: 'insensitive' } },
-        { destination: { contains: q, mode: 'insensitive' } },
-        { cargoType: { contains: q, mode: 'insensitive' } },
-        { description: { contains: q, mode: 'insensitive' } },
-        { phone: { contains: q, mode: 'insensitive' } },
-      ];
+      andFilters.push({
+        OR: [
+          { code: { contains: q, mode: 'insensitive' } },
+          { origin: { contains: q, mode: 'insensitive' } },
+          { destination: { contains: q, mode: 'insensitive' } },
+          { cargoType: { contains: q, mode: 'insensitive' } },
+          { description: { contains: q, mode: 'insensitive' } },
+          { phone: { contains: q, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    if (andFilters.length > 0) {
+      where.AND = andFilters;
     }
 
     const cargos = await prisma.cargo.findMany({
@@ -178,6 +190,16 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
     }
 
     const data = parsed.data;
+    const finalTruckTypes: TruckType[] = data.truckTypes?.length
+      ? Array.from(new Set(data.truckTypes))
+      : data.truckType
+        ? [data.truckType]
+        : [];
+    if (finalTruckTypes.length === 0) {
+      res.status(400).json({ error: 'Kamida bitta mashina turini tanlang' });
+      return;
+    }
+
     const code = await generateCargoCode();
     const loadingDate = new Date(data.loadingDate);
     if (Number.isNaN(loadingDate.getTime())) {
@@ -192,7 +214,8 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
         destination: data.destination.trim(),
         cargoType: data.cargoType.trim(),
         description: data.description.trim(),
-        truckType: data.truckType,
+        truckType: finalTruckTypes[0],
+        truckTypes: finalTruckTypes,
         weight: data.weight.trim(),
         volume: data.volume.trim(),
         price: data.price?.trim() || null,
@@ -258,6 +281,14 @@ router.patch('/:id', authenticate, async (req: AuthRequest, res: Response) => {
     }
 
     const updateData: Record<string, unknown> = { ...parsed.data };
+    if (parsed.data.truckTypes && parsed.data.truckTypes.length > 0) {
+      const deduped = Array.from(new Set(parsed.data.truckTypes));
+      updateData.truckTypes = deduped;
+      updateData.truckType = deduped[0];
+    } else if (parsed.data.truckType) {
+      updateData.truckType = parsed.data.truckType;
+      updateData.truckTypes = [parsed.data.truckType];
+    }
     if (parsed.data.loadingDate) {
       const dt = new Date(parsed.data.loadingDate);
       if (Number.isNaN(dt.getTime())) {
@@ -342,6 +373,7 @@ router.post('/:id/close', authenticate, async (req: AuthRequest, res: Response) 
           cargoType: existing.cargoType,
           description: existing.description,
           truckType: existing.truckType,
+          truckTypes: existing.truckTypes.length > 0 ? existing.truckTypes : [existing.truckType],
           weight: existing.weight,
           volume: existing.volume,
           price: existing.price,

@@ -10,6 +10,7 @@ export interface PostableCargo {
   cargoType: string;
   description?: string | null;
   truckType: TruckType | string;
+  truckTypes?: Array<TruckType | string> | null;
   weight: string;
   volume?: string | null;
   price?: string | null;
@@ -75,6 +76,16 @@ function formatTruckLabel(truckType: string): string {
   }
 }
 
+function formatCargoTrucks(cargo: PostableCargo): string {
+  const list =
+    cargo.truckTypes && cargo.truckTypes.length > 0
+      ? cargo.truckTypes
+      : cargo.truckType
+        ? [cargo.truckType]
+        : [];
+  return list.map((t) => formatTruckLabel(String(t))).join(' / ');
+}
+
 function buildContactButtonUrl(cargo: PostableCargo): string | null {
   const digits = (cargo.phone || '').replace(/[^\d+]/g, '');
   if (digits.length >= 9) {
@@ -109,8 +120,9 @@ export function formatActiveCargoHtml(cargo: PostableCargo): string {
   if (cargo.price?.trim()) {
     lines.push(`💰 <b>Narxi:</b> ${escapeHtml(cargo.price.trim())}`);
   }
-  if (cargo.truckType) {
-    lines.push(`🚚 <b>Mashina turi:</b> ${escapeHtml(formatTruckLabel(String(cargo.truckType)))}`);
+  const truckLabel = formatCargoTrucks(cargo);
+  if (truckLabel) {
+    lines.push(`🚚 <b>Mashina turi:</b> ${escapeHtml(truckLabel)}`);
   }
   const dateStr = formatDateDDMMYYYY(cargo.loadingDate);
   if (dateStr) {
@@ -147,8 +159,9 @@ export function formatClosedCargoHtml(cargo: PostableCargo): string {
   if (cargo.price?.trim()) {
     lines.push(`<s>💰 Narxi: ${escapeHtml(cargo.price.trim())}</s>`);
   }
-  if (cargo.truckType) {
-    lines.push(`<s>🚚 Mashina turi: ${escapeHtml(formatTruckLabel(String(cargo.truckType)))}</s>`);
+  const truckLabel = formatCargoTrucks(cargo);
+  if (truckLabel) {
+    lines.push(`<s>🚚 Mashina turi: ${escapeHtml(truckLabel)}</s>`);
   }
   if (cargo.phone?.trim()) {
     lines.push(`<s>📞 Aloqa: ${escapeHtml(cargo.phone.trim())}</s>`);

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Edit3, Search, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../lib/api';
-import { formatDate, formatTime, getTruckMeta, TRUCK_TYPES } from '../lib/format';
+import { formatDate, formatTime, getCargoTruckTypes, getTruckMeta, TRUCK_TYPES } from '../lib/format';
 import { Cargo, TruckType } from '../types';
 import { ConfirmModal } from '../components/ConfirmModal';
 
@@ -124,7 +124,7 @@ export const AdminCargosPage: React.FC = () => {
                 </tr>
               ) : (
                 cargos.map((c) => {
-                  const truck = getTruckMeta(c.truckType);
+                  const trucks = getCargoTruckTypes(c).map(getTruckMeta);
                   return (
                     <tr key={c.id} className="hover:bg-[#F8F8FF]">
                       <td className="px-4 py-3.5 font-extrabold text-[#6335F5]">{c.code}</td>
@@ -139,9 +139,16 @@ export const AdminCargosPage: React.FC = () => {
                         <p className="max-w-[200px] truncate text-xs text-[#77749A]">{c.description}</p>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span className={`rounded-lg border px-2.5 py-0.5 text-xs font-bold ${truck.badgeClass}`}>
-                          {truck.label}
-                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {trucks.map((truck) => (
+                            <span
+                              key={truck.value}
+                              className={`rounded-lg border px-2 py-0.5 text-[11px] font-bold ${truck.badgeClass}`}
+                            >
+                              {truck.label}
+                            </span>
+                          ))}
+                        </div>
                       </td>
                       <td className="px-4 py-3.5 text-xs font-bold">
                         {c.weight} / {c.volume}
@@ -249,13 +256,22 @@ const AdminEditCargoModal: React.FC<{
   const [destination, setDestination] = useState(cargo.destination);
   const [cargoType, setCargoType] = useState(cargo.cargoType);
   const [description, setDescription] = useState(cargo.description);
-  const [truckType, setTruckType] = useState<TruckType>(cargo.truckType);
+  const [truckTypes, setTruckTypes] = useState<TruckType[]>(getCargoTruckTypes(cargo));
   const [weight, setWeight] = useState(cargo.weight);
   const [volume, setVolume] = useState(cargo.volume);
   const [price, setPrice] = useState(cargo.price || '');
   const [loadingDate, setLoadingDate] = useState(cargo.loadingDate.slice(0, 10));
   const [phone, setPhone] = useState(cargo.phone);
   const [notes, setNotes] = useState(cargo.notes || '');
+
+  const toggleTruckType = (type: TruckType) => {
+    setTruckTypes((prev) => {
+      if (prev.includes(type)) {
+        return prev.length > 1 ? prev.filter((t) => t !== type) : prev;
+      }
+      return [...prev, type];
+    });
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#17143D]/40 p-4 backdrop-blur-sm">
@@ -267,7 +283,8 @@ const AdminEditCargoModal: React.FC<{
             destination,
             cargoType,
             description,
-            truckType,
+            truckType: truckTypes[0],
+            truckTypes,
             weight,
             volume,
             price: price.trim() || null,
@@ -288,13 +305,25 @@ const AdminEditCargoModal: React.FC<{
           <input value={origin} onChange={(e) => setOrigin(e.target.value)} className="venus-input" required />
           <input value={destination} onChange={(e) => setDestination(e.target.value)} className="venus-input" required />
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <input value={cargoType} onChange={(e) => setCargoType(e.target.value)} className="venus-input" required />
-          <select value={truckType} onChange={(e) => setTruckType(e.target.value as TruckType)} className="venus-input">
-            {TRUCK_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>{t.label}</option>
-            ))}
-          </select>
+        <input value={cargoType} onChange={(e) => setCargoType(e.target.value)} className="venus-input" required />
+        <div className="grid grid-cols-4 gap-2">
+          {TRUCK_TYPES.map((t) => {
+            const active = truckTypes.includes(t.value);
+            return (
+              <button
+                key={t.value}
+                type="button"
+                onClick={() => toggleTruckType(t.value)}
+                className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition-all ${
+                  active
+                    ? 'border-[#6335F5] bg-[#F2EFFF] text-[#6335F5]'
+                    : 'border-[#6335F5]/10 bg-[#F8F8FF] text-[#77749A]'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
         </div>
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="venus-input" rows={2} required />
         <div className="grid grid-cols-2 gap-3">

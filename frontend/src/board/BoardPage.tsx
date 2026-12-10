@@ -34,6 +34,7 @@ import {
   formatDate,
   formatDateTime,
   formatTime,
+  getCargoTruckTypes,
   getTruckMeta,
   TRUCK_TYPES,
 } from '../lib/format';
@@ -392,7 +393,7 @@ export const BoardPage: React.FC = () => {
     const q = search.trim().toLowerCase();
 
     const filtered = list.filter((c) => {
-      if (truckFilter !== 'ALL' && c.truckType !== truckFilter) return false;
+      if (truckFilter !== 'ALL' && !getCargoTruckTypes(c).some((t) => t === truckFilter)) return false;
       if (!q) return true;
       const ownerName = `${c.owner.firstName} ${c.owner.lastName ?? ''}`.toLowerCase();
       return (
@@ -785,7 +786,7 @@ export const BoardPage: React.FC = () => {
                 ) : (
                   <AnimatePresence initial={false}>
                     {filteredCargos.map((cargo) => {
-                      const truck = getTruckMeta(cargo.truckType);
+                      const trucks = getCargoTruckTypes(cargo).map(getTruckMeta);
                       const isNew = recentNewIds.has(cargo.id);
                       const ownerName = `${cargo.owner.firstName} ${cargo.owner.lastName ?? ''}`.trim();
 
@@ -832,12 +833,17 @@ export const BoardPage: React.FC = () => {
                             </p>
                           </td>
 
-                          <td className="whitespace-nowrap px-4 py-4">
-                            <span
-                              className={`inline-flex rounded-xl border px-3 py-1 text-xs font-extrabold ${truck.badgeClass}`}
-                            >
-                              {truck.label}
-                            </span>
+                          <td className="px-4 py-4">
+                            <div className="flex flex-wrap gap-1">
+                              {trucks.map((truck) => (
+                                <span
+                                  key={truck.value}
+                                  className={`inline-flex rounded-xl border px-2.5 py-1 text-xs font-extrabold ${truck.badgeClass}`}
+                                >
+                                  {truck.label}
+                                </span>
+                              ))}
+                            </div>
                           </td>
 
                           <td className="whitespace-nowrap px-4 py-4">

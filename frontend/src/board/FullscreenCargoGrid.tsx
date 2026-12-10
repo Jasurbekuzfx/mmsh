@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Clock, Minimize2, Package, Phone, Scale, Truck } from 'lucide-react';
+import { Calendar, Clock, Minimize2, Package, Phone, Scale, Truck } from 'lucide-react';
 import { Cargo } from '../types';
-import { formatDate, formatTime, getTruckMeta } from '../lib/format';
+import { formatDate, formatTime, getCargoTruckTypes, getTruckMeta } from '../lib/format';
 
 interface FullscreenCargoGridProps {
   cargos: Cargo[];
@@ -45,7 +45,7 @@ export const FullscreenCargoGrid: React.FC<FullscreenCargoGridProps> = ({
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           <AnimatePresence initial={false}>
             {uniqueCargos.map((cargo) => {
-              const truck = getTruckMeta(cargo.truckType);
+              const trucks = getCargoTruckTypes(cargo).map(getTruckMeta);
               const isNew = recentNewIds.has(cargo.id);
 
               return (
@@ -85,22 +85,34 @@ export const FullscreenCargoGrid: React.FC<FullscreenCargoGridProps> = ({
                     >
                       {cargo.origin} <span className="text-[#6335F5]">→</span> {cargo.destination}
                     </h3>
-                    <p
-                      className="mt-0.5 truncate text-[12px] font-semibold text-[#77749A]"
-                      title={cargo.cargoType}
-                    >
-                      {cargo.cargoType}
-                    </p>
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                      <p
+                        className="truncate text-[12px] font-semibold text-[#77749A]"
+                        title={cargo.cargoType}
+                      >
+                        {cargo.cargoType}
+                      </p>
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#F2EFFF] px-1.5 py-0.5 text-[11px] font-bold text-[#6335F5]"
+                        title="Yuklash sanasi"
+                      >
+                        <Calendar className="h-3 w-3 shrink-0" />
+                        <span>{formatDate(cargo.loadingDate)}</span>
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Specs: Truck Type + Weight + Optional Price */}
+                  {/* Specs: Truck Types + Weight + Optional Price */}
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${truck.badgeClass}`}
-                    >
-                      <Truck className="h-3 w-3" />
-                      {truck.label}
-                    </span>
+                    {trucks.map((truck) => (
+                      <span
+                        key={truck.value}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${truck.badgeClass}`}
+                      >
+                        <Truck className="h-3 w-3" />
+                        {truck.label}
+                      </span>
+                    ))}
 
                     <span className="inline-flex items-center gap-1 rounded-lg bg-[#F8F8FF] px-2 py-0.5 text-[11px] font-bold text-[#17143D] border border-[#6335F5]/10">
                       <Scale className="h-3 w-3 text-[#6335F5]" />

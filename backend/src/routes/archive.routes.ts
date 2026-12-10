@@ -24,8 +24,11 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
       where.ownerId = req.user!.id;
     }
 
+    const andFilters: Record<string, unknown>[] = [];
+
     if (truckType && Object.values(TruckType).includes(truckType as TruckType)) {
-      where.truckType = truckType as TruckType;
+      const tt = truckType as TruckType;
+      andFilters.push({ OR: [{ truckType: tt }, { truckTypes: { has: tt } }] });
     }
 
     if (fromDate || toDate) {
@@ -41,14 +44,20 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
 
     if (search && search.trim()) {
       const q = search.trim();
-      where.OR = [
-        { cargoCode: { contains: q, mode: 'insensitive' } },
-        { origin: { contains: q, mode: 'insensitive' } },
-        { destination: { contains: q, mode: 'insensitive' } },
-        { cargoType: { contains: q, mode: 'insensitive' } },
-        { ownerName: { contains: q, mode: 'insensitive' } },
-        { closedByName: { contains: q, mode: 'insensitive' } },
-      ];
+      andFilters.push({
+        OR: [
+          { cargoCode: { contains: q, mode: 'insensitive' } },
+          { origin: { contains: q, mode: 'insensitive' } },
+          { destination: { contains: q, mode: 'insensitive' } },
+          { cargoType: { contains: q, mode: 'insensitive' } },
+          { ownerName: { contains: q, mode: 'insensitive' } },
+          { closedByName: { contains: q, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    if (andFilters.length > 0) {
+      where.AND = andFilters;
     }
 
     const items = await prisma.cargoArchive.findMany({
@@ -75,8 +84,10 @@ router.get('/export', authenticate, requireAdmin, async (req: AuthRequest, res: 
     };
 
     const where: Record<string, unknown> = {};
+    const andFilters: Record<string, unknown>[] = [];
     if (truckType && Object.values(TruckType).includes(truckType as TruckType)) {
-      where.truckType = truckType as TruckType;
+      const tt = truckType as TruckType;
+      andFilters.push({ OR: [{ truckType: tt }, { truckTypes: { has: tt } }] });
     }
     if (fromDate || toDate) {
       const closedAt: Record<string, Date> = {};
@@ -90,13 +101,18 @@ router.get('/export', authenticate, requireAdmin, async (req: AuthRequest, res: 
     }
     if (search && search.trim()) {
       const q = search.trim();
-      where.OR = [
-        { cargoCode: { contains: q, mode: 'insensitive' } },
-        { origin: { contains: q, mode: 'insensitive' } },
-        { destination: { contains: q, mode: 'insensitive' } },
-        { cargoType: { contains: q, mode: 'insensitive' } },
-        { ownerName: { contains: q, mode: 'insensitive' } },
-      ];
+      andFilters.push({
+        OR: [
+          { cargoCode: { contains: q, mode: 'insensitive' } },
+          { origin: { contains: q, mode: 'insensitive' } },
+          { destination: { contains: q, mode: 'insensitive' } },
+          { cargoType: { contains: q, mode: 'insensitive' } },
+          { ownerName: { contains: q, mode: 'insensitive' } },
+        ],
+      });
+    }
+    if (andFilters.length > 0) {
+      where.AND = andFilters;
     }
 
     const items = await prisma.cargoArchive.findMany({
@@ -109,7 +125,7 @@ router.get('/export', authenticate, requireAdmin, async (req: AuthRequest, res: 
       'Qayerdan': item.origin,
       'Qayerga': item.destination,
       'Yuk turi': item.cargoType,
-      'Mashina turi': item.truckType,
+      'Mashina turi': (item.truckTypes?.length ? item.truckTypes : [item.truckType]).join(', '),
       'Og‘irligi': item.weight,
       'Hajmi': item.volume,
       'Narxi': item.price || 'Kelishiladi',
