@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, MapPin, PackagePlus, Scale, Sparkles, Truck } from 'lucide-react';
+import { CheckCircle2, MapPin, PackagePlus, Scale, Sparkles, Truck, X } from 'lucide-react';
 import { getTruckMeta } from '../lib/format';
 import { TruckType } from '../types';
 
@@ -20,6 +20,7 @@ export interface CelebrationEvent {
 
 interface CargoCelebrationOverlayProps {
   event: CelebrationEvent | null;
+  onClose?: () => void;
 }
 
 interface Particle {
@@ -192,7 +193,10 @@ const CelebrationCanvas: React.FC<{ mode: 'created' | 'closed' }> = ({ mode }) =
   );
 };
 
-export const CargoCelebrationOverlay: React.FC<CargoCelebrationOverlayProps> = ({ event }) => {
+export const CargoCelebrationOverlay: React.FC<CargoCelebrationOverlayProps> = ({
+  event,
+  onClose,
+}) => {
   const [remainingSec, setRemainingSec] = useState(20);
 
   useEffect(() => {
@@ -236,7 +240,7 @@ export const CargoCelebrationOverlay: React.FC<CargoCelebrationOverlayProps> = (
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.72, y: -16 }}
             transition={{ type: 'spring', stiffness: 260, damping: 22 }}
-            className={`relative z-20 w-full max-w-xl rounded-[30px] p-[3.5px] ${
+            className={`pointer-events-auto relative z-20 w-full max-w-xl rounded-[30px] p-[3.5px] ${
               isClosed
                 ? 'bg-gradient-to-br from-[#F59E0B] via-[#20D997] to-[#6335F5] shadow-[0_0_80px_rgba(245,158,11,0.42)]'
                 : 'bg-gradient-to-br from-[#6335F5] via-[#20D997] to-[#4820D8] shadow-[0_0_80px_rgba(99,53,245,0.45)]'
@@ -267,9 +271,22 @@ export const CargoCelebrationOverlay: React.FC<CargoCelebrationOverlayProps> = (
                   <span>{isClosed ? 'YUK MUVAFFAQIYATLI YOPILDI!' : 'YANGI YUK QO‘SHILDI!'}</span>
                 </span>
 
-                <span className="inline-flex h-10 min-w-[44px] items-center justify-center rounded-xl bg-[#F2EFFF] px-2.5 font-mono text-lg font-extrabold text-[#6335F5] border border-[#6335F5]/15">
-                  {remainingSec}s
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-10 min-w-[44px] items-center justify-center rounded-xl bg-[#F2EFFF] px-2.5 font-mono text-lg font-extrabold text-[#6335F5] border border-[#6335F5]/15">
+                    {remainingSec}s
+                  </span>
+                  {onClose && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label="Oynani yopish"
+                      title="Yopish"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#6335F5]/15 bg-[#F8F8FF] text-[#77749A] transition-colors hover:bg-rose-50 hover:border-rose-200 hover:text-rose-600"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Progress bar */}

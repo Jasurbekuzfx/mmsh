@@ -101,26 +101,34 @@ export const BoardPage: React.FC = () => {
     }
   }, [data?.activeSpotlight]);
 
-  // Celebration queue processor: plays each 10-second visual celebration sequentially (100% silent)
+  // Celebration queue processor: dequeues next celebration when none is active
   useEffect(() => {
     if (activeCelebration || celebrationQueue.length === 0) return;
 
     const [next, ...rest] = celebrationQueue;
-    const startedEvent: CelebrationEvent = {
+    setActiveCelebration({
       ...next,
       startedAt: Date.now(),
-    };
-    setActiveCelebration(startedEvent);
+    });
     setCelebrationQueue(rest);
+  }, [activeCelebration, celebrationQueue]);
+
+  // Auto-close active celebration once its duration expires
+  useEffect(() => {
+    if (!activeCelebration) return;
+
+    const remainingMs = Math.max(
+      0,
+      activeCelebration.startedAt + activeCelebration.durationMs - Date.now()
+    );
+    const eventId = activeCelebration.eventId;
 
     const timer = window.setTimeout(() => {
-      setActiveCelebration((curr) =>
-        curr?.eventId === startedEvent.eventId ? null : curr
-      );
-    }, startedEvent.durationMs);
+      setActiveCelebration((curr) => (curr?.eventId === eventId ? null : curr));
+    }, remainingMs);
 
     return () => window.clearTimeout(timer);
-  }, [activeCelebration, celebrationQueue]);
+  }, [activeCelebration]);
 
   // Fullscreen listener (syncs native browser Fullscreen API + ESC key)
   useEffect(() => {
@@ -442,7 +450,10 @@ export const BoardPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F8F8FF] text-[#17143D]">
       {/* 100% Silent Visual Celebration Overlay (New Cargo & Closed Cargo) */}
-      <CargoCelebrationOverlay event={activeCelebration} />
+      <CargoCelebrationOverlay
+        event={activeCelebration}
+        onClose={() => setActiveCelebration(null)}
+      />
 
       {/* Cargo Spotlight 10-second Center Highlight Overlay */}
       <CargoSpotlightOverlay spotlight={activeSpotlight} />
