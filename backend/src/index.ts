@@ -7,12 +7,15 @@ import { prisma } from './lib/prisma';
 import { initSocketIO } from './services/socket';
 import { startReminderScheduler, stopReminderScheduler } from './services/reminderScheduler';
 import { startTelegramBot, stopTelegramBot } from './bot/telegramBot';
+import { stopAllBroadcastWorkers } from './services/broadcasterService';
+import { disconnectAllUserbots } from './services/userbotManager';
 
 import authRoutes from './routes/auth.routes';
 import cargoRoutes from './routes/cargo.routes';
 import archiveRoutes from './routes/archive.routes';
 import settingsRoutes from './routes/settings.routes';
 import adminRoutes from './routes/admin.routes';
+import broadcastRoutes from './routes/broadcast.routes';
 
 const app = express();
 const httpServer = http.createServer(app);
@@ -58,6 +61,7 @@ app.use('/api/cargos', cargoRoutes);
 app.use('/api/archive', archiveRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/broadcast', broadcastRoutes);
 
 // 404 fallback
 app.use('/api/*', (_req, res) => {
@@ -99,6 +103,8 @@ const shutdown = async () => {
   console.log('\n[MMSH BOARD] Shutting down gracefully...');
   stopReminderScheduler();
   stopTelegramBot();
+  stopAllBroadcastWorkers();
+  await disconnectAllUserbots();
   await prisma.$disconnect();
   httpServer.close(() => {
     process.exit(0);

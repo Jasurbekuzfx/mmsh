@@ -16,6 +16,7 @@ import {
   markCargoClosedInGroups,
   postCargoToActiveGroups,
 } from '../services/telegramGroupService';
+import { stopCampaignsForClosedCargo } from '../services/broadcasterService';
 import { logAudit } from '../lib/audit';
 
 const router = Router();
@@ -393,6 +394,8 @@ router.post('/:id/close', authenticate, async (req: AuthRequest, res: Response) 
     cancelSpotlightForCargo(closedCargo.id);
     // Edit previously sent Telegram group posts with strikethrough & "❌ YUK YOPILDI"
     void markCargoClosedInGroups(closedCargo);
+    // Automatically stop any personal-account broadcast campaigns for this closed cargo
+    void stopCampaignsForClosedCargo(closedCargo.id);
 
     emitEvent(SOCKET_EVENTS.CARGO_CLOSED, {
       id: closedCargo.id,

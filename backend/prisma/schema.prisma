@@ -37,6 +37,29 @@ enum TelegramMessageStatus {
   CLOSED
 }
 
+enum DispatcherAccountStatus {
+  DISCONNECTED
+  CONNECTED
+  FLOOD_WAIT
+  EXPIRED
+}
+
+enum BroadcastCampaignStatus {
+  ACTIVE
+  STOPPED
+  COMPLETED
+  CANCELLED
+}
+
+enum BroadcastDeliveryStatus {
+  PENDING
+  SENT
+  FORBIDDEN
+  FLOOD_WAIT
+  FAILED
+  SKIPPED
+}
+
 model User {
   id           String    @id @default(cuid())
   telegramId   String?   @unique
@@ -52,9 +75,11 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  cargos       Cargo[]   @relation("CargoOwner")
-  closedCargos Cargo[]   @relation("CargoCloser")
-  auditLogs    AuditLog[]
+  cargos             Cargo[]                    @relation("CargoOwner")
+  closedCargos       Cargo[]                    @relation("CargoCloser")
+  auditLogs          AuditLog[]
+  telegramAccount    DispatcherTelegramAccount?
+  broadcastCampaigns BroadcastCampaign[]
 
   @@index([telegramId])
   @@index([role])
@@ -87,9 +112,10 @@ model Cargo {
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
-  archive          CargoArchive?
-  reminderLogs     ReminderLog[]
-  telegramMessages CargoTelegramMessage[]
+  archive            CargoArchive?
+  reminderLogs       ReminderLog[]
+  telegramMessages   CargoTelegramMessage[]
+  broadcastCampaigns BroadcastCampaign[]
 
   @@index([status])
   @@index([ownerId])
@@ -212,4 +238,97 @@ model CargoTelegramMessage {
   @@index([cargoId])
   @@index([status])
   @@index([createdAt])
+}
+
+model DispatcherTelegramAccount {
+  id               String                  @id @default(cuid())
+  userId           String                  @unique
+  user             User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone            String
+  telegramUserId   String?
+  username         String?
+  firstName        String?
+  encryptedSession String                  @db.Text
+  status           DispatcherAccountStatus @default(CONNECTED)
+  floodWaitUntil   DateTime?
+  lastError        String?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  groups    DispatcherGroup[]
+  campaigns BroadcastCampaign[]
+}
+
+model DispatcherGroup {
+  id            String                    @id @default(cuid())
+  accountId     String
+  account       DispatcherTelegramAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  chatId        String
+  accessHash    String?
+  title         String
+  username      String?
+  chatType      String                    @default("supergroup")
+  canSend       Boolean                   @default(true)
+  isEnabled     Boolean                   @default(false)
+  autoDeleteOld Boolean                   @default(true)
+  lastMessageId Int?
+  lastStatus    String?
+  lastError     String?
+  lastSentAt    DateTime?
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+
+  deliveries BroadcastDelivery[]
+
+  @@unique([accountId, chatId])
+  @@index([accountId, isEnabled, canSend])
+}
+
+model BroadcastCampaign {
+  id                    String                    @id @default(cuid())
+  userId                String
+  user                  User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId             String
+  account               DispatcherTelegramAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  cargoId               String?
+  cargo                 Cargo?                    @relation(fields: [cargoId], references: [id], onDelete: SetNull)
+  text                  String                    @db.Text
+  status                BroadcastCampaignStatus   @default(ACTIVE)
+  autoRepeat            Boolean                   @default(true)
+  repeatIntervalMinutes Int                       @default(15)
+  autoDeleteOld         Boolean                   @default(true)
+  sendDelaySeconds      Int                       @default(4)
+  roundNumber           Int                       @default(1)
+  totalSent             Int                       @default(0)
+  totalFailed           Int                       @default(0)
+  lastError             String?
+  startedAt             DateTime                  @default(now())
+  stoppedAt             DateTime?
+  nextRoundAt           DateTime?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  deliveries BroadcastDelivery[]
+
+  @@index([userId, status])
+  @@index([cargoId, status])
+}
+
+model BroadcastDelivery {
+  id                  String                  @id @default(cuid())
+  campaignId          String
+  campaign            BroadcastCampaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  groupId             String?
+  group               DispatcherGroup?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  chatId              String
+  chatTitle           String
+  status              BroadcastDeliveryStatus @default(PENDING)
+  messageId           Int?
+  deletedOldMessageId Int?
+  error               String?
+  roundNumber         Int                     @default(1)
+  sentAt              DateTime                @default(now())
+
+  @@index([campaignId, roundNumber])
+  @@index([campaignId, chatId])
 }

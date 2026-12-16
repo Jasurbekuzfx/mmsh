@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { BellRing, CheckCircle2, Edit3, Eye, MapPin, Phone, Truck, X } from 'lucide-react';
+import { BellRing, CheckCircle2, Edit3, Eye, MapPin, Megaphone, Phone, Truck, X } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { formatDate, getCargoTruckTypes, getTruckMeta, TRUCK_TYPES } from '../lib/format';
 import { Cargo, TruckType } from '../types';
@@ -9,6 +10,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { useTelegramAuth } from './TelegramAuthContext';
 
 export const MyCargosPage: React.FC = () => {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, refreshProfile } = useTelegramAuth();
   const [filter, setFilter] = useState<'ACTIVE' | 'CLOSED'>('ACTIVE');
@@ -163,13 +165,22 @@ export const MyCargosPage: React.FC = () => {
                 </div>
 
                 {cargo.status === 'ACTIVE' && (
-                  <button
-                    onClick={() => setSpotlightTarget(cargo)}
-                    className="btn-purple mt-3 w-full py-2.5 text-xs"
-                  >
-                    <BellRing className="h-4 w-4" />
-                    <span>🔔 Doskada eslatish</span>
-                  </button>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => setSpotlightTarget(cargo)}
+                      className="btn-purple py-2.5 text-xs"
+                    >
+                      <BellRing className="h-4 w-4" />
+                      <span>Doskada eslatish</span>
+                    </button>
+                    <button
+                      onClick={() => navigate(`/app/broadcast?cargoId=${cargo.id}`)}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#6335F5]/20 bg-[#F2EFFF] py-2.5 text-xs font-extrabold text-[#6335F5] transition-colors hover:bg-[#E7E0FF]"
+                    >
+                      <Megaphone className="h-4 w-4" />
+                      <span>TG tarqatish</span>
+                    </button>
+                  </div>
                 )}
 
                 <div className="mt-3 flex items-center gap-2 border-t border-[#6335F5]/10 pt-3">

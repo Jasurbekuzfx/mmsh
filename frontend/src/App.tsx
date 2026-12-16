@@ -12,6 +12,7 @@ import { AddCargoPage } from './miniapp/AddCargoPage';
 import { MyCargosPage } from './miniapp/MyCargosPage';
 import { MiniAppArchivePage } from './miniapp/MiniAppArchivePage';
 import { MiniAppProfilePage } from './miniapp/MiniAppProfilePage';
+import { BroadcastPage } from './miniapp/BroadcastPage';
 
 // Desktop Admin Panel (strictly isolated auth)
 import { AdminAuthProvider } from './admin/AdminAuthContext';
@@ -50,6 +51,7 @@ export const App: React.FC = () => {
             <Route index element={<MiniAppHome />} />
             <Route path="add-cargo" element={<AddCargoPage />} />
             <Route path="my-cargos" element={<MyCargosPage />} />
+            <Route path="broadcast" element={<BroadcastPage />} />
             <Route path="archive" element={<MiniAppArchivePage />} />
             <Route path="profile" element={<MiniAppProfilePage />} />
             <Route path="*" element={<Navigate to="/app" replace />} />

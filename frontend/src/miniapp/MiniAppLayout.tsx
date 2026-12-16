@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Home, PlusCircle, Package, Archive, User as UserIcon, ShieldAlert } from 'lucide-react';
+import { Home, PlusCircle, Package, Megaphone, User as UserIcon, ShieldAlert } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { TelegramAuthProvider, useTelegramAuth } from './TelegramAuthContext';
 
@@ -8,7 +8,7 @@ const navItems = [
   { to: '/app', label: 'Asosiy', icon: Home, end: true },
   { to: '/app/add-cargo', label: 'Qo‘shish', icon: PlusCircle },
   { to: '/app/my-cargos', label: 'Yuklarim', icon: Package },
-  { to: '/app/archive', label: 'Arxiv', icon: Archive },
+  { to: '/app/broadcast', label: 'Tarqatish', icon: Megaphone },
   { to: '/app/profile', label: 'Profil', icon: UserIcon },
 ];
 
