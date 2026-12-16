@@ -66,11 +66,20 @@ router.get('/status', async (req: AuthRequest, res: Response) => {
 
     const [totalGroups, enabledGroups, writableGroups, campaigns] = account
       ? await Promise.all([
-          prisma.dispatcherGroup.count({ where: { accountId: account.id } }),
           prisma.dispatcherGroup.count({
-            where: { accountId: account.id, isEnabled: true, canSend: true },
+            where: { accountId: account.id, canSend: true, chatType: { not: 'channel' } },
           }),
-          prisma.dispatcherGroup.count({ where: { accountId: account.id, canSend: true } }),
+          prisma.dispatcherGroup.count({
+            where: {
+              accountId: account.id,
+              isEnabled: true,
+              canSend: true,
+              chatType: { not: 'channel' },
+            },
+          }),
+          prisma.dispatcherGroup.count({
+            where: { accountId: account.id, canSend: true, chatType: { not: 'channel' } },
+          }),
           prisma.broadcastCampaign.findMany({
             where: { userId },
             orderBy: { createdAt: 'desc' },
@@ -157,8 +166,8 @@ router.get('/groups', async (req: AuthRequest, res: Response) => {
     }
 
     const groups = await prisma.dispatcherGroup.findMany({
-      where: { accountId: account.id },
-      orderBy: [{ isEnabled: 'desc' }, { canSend: 'desc' }, { title: 'asc' }],
+      where: { accountId: account.id, canSend: true, chatType: { not: 'channel' } },
+      orderBy: [{ isEnabled: 'desc' }, { title: 'asc' }],
     });
     res.json({ groups });
   } catch (err) {

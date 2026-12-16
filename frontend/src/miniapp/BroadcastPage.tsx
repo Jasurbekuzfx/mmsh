@@ -270,7 +270,9 @@ export const BroadcastPage: React.FC = () => {
         '/api/broadcast/groups/sync',
         { method: 'POST', scope: 'miniapp' }
       );
-      setNotice(`Topildi: ${res.total} ta guruh (${res.writable} tasiga yozish mumkin).`);
+      setNotice(
+        `Faqat tarqatish mumkin bo‘lgan ${res.writable} ta guruh ajratib olindi (jami ${res.total} ta guruh tekshirildi).`
+      );
       await refreshAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Guruhlarni yuklashda xatolik');
@@ -696,10 +698,10 @@ export const BroadcastPage: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs">
                 <p className="font-bold text-[#17143D]">
-                  Jami: {groupStats.totalGroups} ta • Tanlangan: {groupStats.enabledGroups} ta
+                  Tarqatish mumkin: {groupStats.writableGroups} ta guruh
                 </p>
                 <p className="text-[11px] text-[#77749A]">
-                  Yozish mumkin: {groupStats.writableGroups} ta guruh
+                  Tanlangan: {groupStats.enabledGroups} ta (kanallar va yopiq guruhlar chiqarilgan)
                 </p>
               </div>
               <button

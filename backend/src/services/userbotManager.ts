@@ -296,20 +296,26 @@ export async function syncDispatcherGroups(userId: string): Promise<{
   const client = await getConnectedUserbotClient(userId);
   const dialogs = await client.getDialogs({ limit: 300 });
 
-  let total = 0;
-  let writable = 0;
+  const writableChatIds: string[] = [];
+  let totalGroupsScanned = 0;
 
   for (const dialog of dialogs) {
     if (!dialog.isGroup && !dialog.isChannel) continue;
 
     const entity = dialog.entity as
-      | (Api.Chat & { defaultBannedRights?: Api.ChatBannedRights; left?: boolean; kicked?: boolean })
+      | (Api.Chat & {
+          defaultBannedRights?: Api.ChatBannedRights;
+          left?: boolean;
+          kicked?: boolean;
+          deactivated?: boolean;
+        })
       | (Api.Channel & {
           broadcast?: boolean;
           megagroup?: boolean;
           username?: string;
           accessHash?: { toString(): string };
           defaultBannedRights?: Api.ChatBannedRights;
+          bannedRights?: Api.ChatBannedRights;
           adminRights?: Api.ChatAdminRights;
           left?: boolean;
           restricted?: boolean;
@@ -318,31 +324,39 @@ export async function syncDispatcherGroups(userId: string): Promise<{
 
     if (!entity) continue;
 
-    const chatId = String(dialog.id);
-    const title = (dialog.title || dialog.name || chatId).trim();
     const isChannelObj = entity instanceof Api.Channel;
     const isBroadcast = isChannelObj && Boolean(entity.broadcast);
-    const chatType = isBroadcast ? 'channel' : isChannelObj ? 'supergroup' : 'group';
+
+    // Kanallarni chiqarib tashlash — faqat haqiqiy guruhlar va superguruhlar qoladi
+    if (isBroadcast) continue;
+    if (isChannelObj && !entity.megagroup) continue;
+
+    totalGroupsScanned += 1;
+
+    // Faqat xabar yuborish (tarqatish) mumkin bo'lgan guruhlarni ajratish
+    let canSend = true;
+    const hasAdminPost = isChannelObj && Boolean(entity.adminRights?.postMessages || entity.adminRights);
+    if (entity.defaultBannedRights?.sendMessages && !hasAdminPost) {
+      canSend = false;
+    }
+    if (isChannelObj && entity.bannedRights?.sendMessages) {
+      canSend = false;
+    }
+    if ('left' in entity && entity.left) canSend = false;
+    if ('kicked' in entity && entity.kicked) canSend = false;
+    if ('deactivated' in entity && entity.deactivated) canSend = false;
+    if ('restricted' in entity && entity.restricted) canSend = false;
+
+    if (!canSend) continue;
+
+    const chatId = String(dialog.id);
+    const title = (dialog.title || dialog.name || chatId).trim();
+    const chatType = isChannelObj ? 'supergroup' : 'group';
     const username = isChannelObj && entity.username ? entity.username : null;
     const accessHash =
       isChannelObj && entity.accessHash ? entity.accessHash.toString() : null;
 
-    let canSend = true;
-    if (isBroadcast) {
-      const adminRights = entity.adminRights;
-      canSend = Boolean(adminRights && adminRights.postMessages);
-    } else if (entity.defaultBannedRights?.sendMessages) {
-      const adminRights = isChannelObj ? entity.adminRights : undefined;
-      if (!adminRights?.postMessages) {
-        canSend = false;
-      }
-    }
-    if ('left' in entity && entity.left) canSend = false;
-    if ('kicked' in entity && entity.kicked) canSend = false;
-    if ('restricted' in entity && entity.restricted) canSend = false;
-
-    total += 1;
-    if (canSend) writable += 1;
+    writableChatIds.push(chatId);
 
     await prisma.dispatcherGroup.upsert({
       where: { accountId_chatId: { accountId: account.id, chatId } },
@@ -351,7 +365,7 @@ export async function syncDispatcherGroups(userId: string): Promise<{
         username,
         accessHash,
         chatType,
-        canSend,
+        canSend: true,
       },
       create: {
         accountId: account.id,
@@ -360,14 +374,22 @@ export async function syncDispatcherGroups(userId: string): Promise<{
         username,
         accessHash,
         chatType,
-        canSend,
+        canSend: true,
         isEnabled: false,
         autoDeleteOld: true,
       },
     });
   }
 
-  return { total, writable };
+  // Eski kanallar, chiqib ketilgan yoki yozib bo'lmaydigan guruhlarni bazadan tozalash
+  await prisma.dispatcherGroup.deleteMany({
+    where: {
+      accountId: account.id,
+      chatId: { notIn: writableChatIds },
+    },
+  });
+
+  return { total: totalGroupsScanned, writable: writableChatIds.length };
 }
 
 export async function disconnectAllUserbots(): Promise<void> {
