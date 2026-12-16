@@ -70,6 +70,7 @@ model User {
   role         UserRole  @default(USER)
   passwordHash String?
   isBlocked    Boolean   @default(false)
+  canPostCargo Boolean   @default(false)
   isOnline     Boolean   @default(false)
   lastSeenAt   DateTime?
   createdAt    DateTime  @default(now())

@@ -67,6 +67,7 @@ router.post('/admin/login', async (req: Request, res: Response) => {
         lastName: user.lastName,
         phone: user.phone,
         role: user.role,
+        canPostCargo: user.role === UserRole.ADMIN ? true : user.canPostCargo,
       },
     });
   } catch (err) {
@@ -119,6 +120,7 @@ router.post('/telegram', async (req: Request, res: Response) => {
             lastName: existing.lastName,
             phone: existing.phone,
             role: existing.role,
+            canPostCargo: existing.role === UserRole.ADMIN ? true : existing.canPostCargo,
           },
         });
         return;
@@ -167,6 +169,7 @@ router.post('/telegram', async (req: Request, res: Response) => {
         lastName: user.lastName,
         phone: user.phone,
         role: user.role,
+        canPostCargo: user.role === UserRole.ADMIN ? true : user.canPostCargo,
       },
     });
   } catch (err) {
@@ -198,6 +201,7 @@ router.get('/me', authenticate, async (req: AuthRequest, res: Response) => {
       lastName: user.lastName,
       phone: user.phone,
       role: user.role,
+      canPostCargo: user.role === UserRole.ADMIN ? true : user.canPostCargo,
       createdAt: user.createdAt,
     },
     stats: {

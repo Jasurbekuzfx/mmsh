@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Send, Truck } from 'lucide-react';
+import { CheckCircle2, Lock, Send, Truck } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { CARGO_TYPE_PRESETS, TRUCK_TYPES } from '../lib/format';
 import { TruckType } from '../types';
@@ -78,6 +78,33 @@ export const AddCargoPage: React.FC = () => {
       setSubmitting(false);
     }
   };
+
+  if (user && user.role !== 'ADMIN' && !user.canPostCargo) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="venus-card mt-6 flex flex-col items-center p-7 text-center"
+      >
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+          <Lock className="h-8 w-8" />
+        </div>
+        <h2 className="mt-4 text-lg font-extrabold text-[#17143D]">
+          Yuk joylashtirish ruxsati yo‘q
+        </h2>
+        <p className="mt-1.5 text-xs leading-relaxed text-[#77749A]">
+          Faqat administrator ruxsat bergan foydalanuvchilar yuk qo‘sha oladi. Ruxsat olish uchun
+          administratorga murojaat qiling.
+        </p>
+        {user.telegramId && (
+          <div className="mt-4 rounded-xl bg-[#F8F8FF] px-3.5 py-2 text-xs text-[#77749A] border border-[#6335F5]/10">
+            Sizning Telegram ID:{' '}
+            <span className="font-mono font-bold text-[#6335F5]">{user.telegramId}</span>
+          </div>
+        )}
+      </motion.div>
+    );
+  }
 
   if (success) {
     return (

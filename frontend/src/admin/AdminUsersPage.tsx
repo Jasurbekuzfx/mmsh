@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Ban, CheckCircle, Plus, Shield, User as UserIcon, X } from 'lucide-react';
+import { Ban, CheckCircle, Lock, Plus, Shield, ShieldCheck, User as UserIcon, X } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { User, UserRole } from '../types';
 import { formatDateTime } from '../lib/format';
@@ -54,6 +54,16 @@ export const AdminUsersPage: React.FC = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
   });
 
+  const togglePostPermissionMutation = useMutation({
+    mutationFn: ({ id, canPostCargo }: { id: string; canPostCargo: boolean }) =>
+      apiRequest(`/api/admin/users/${id}`, {
+        method: 'PATCH',
+        scope: 'admin',
+        body: JSON.stringify({ canPostCargo }),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
+  });
+
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -93,6 +103,7 @@ export const AdminUsersPage: React.FC = () => {
                 <th className="px-4 py-3.5">Telefon</th>
                 <th className="px-4 py-3.5">Rol</th>
                 <th className="px-4 py-3.5">Yuklar</th>
+                <th className="px-4 py-3.5">Yuk qo‘shish</th>
                 <th className="px-4 py-3.5">Holat</th>
                 <th className="px-4 py-3.5 text-right">Amallar</th>
               </tr>
@@ -100,7 +111,7 @@ export const AdminUsersPage: React.FC = () => {
             <tbody className="divide-y divide-[#6335F5]/8">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-[#77749A]">
+                  <td colSpan={8} className="px-6 py-12 text-center text-[#77749A]">
                     Yuklanmoqda...
                   </td>
                 </tr>
@@ -141,6 +152,42 @@ export const AdminUsersPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="px-4 py-3.5 font-bold">{u._count?.cargos ?? 0}</td>
+                    <td className="px-4 py-3.5">
+                      {u.role === 'ADMIN' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#F2EFFF] px-2.5 py-1 text-xs font-bold text-[#6335F5]">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          Admin
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={togglePostPermissionMutation.isPending}
+                          onClick={() =>
+                            togglePostPermissionMutation.mutate({
+                              id: u.id,
+                              canPostCargo: !u.canPostCargo,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                            u.canPostCargo
+                              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200'
+                          }`}
+                        >
+                          {u.canPostCargo ? (
+                            <>
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              <span>Ruxsat bor</span>
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="h-3.5 w-3.5" />
+                              <span>Ruxsat berish</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </td>
                     <td className="px-4 py-3.5">
                       {u.isBlocked ? (
                         <span className="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-600">

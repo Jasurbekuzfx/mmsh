@@ -12,6 +12,7 @@ export interface User {
   phone?: string | null;
   role: UserRole;
   isBlocked?: boolean;
+  canPostCargo?: boolean;
   isOnline?: boolean;
   lastSeenAt?: string | null;
   createdAt?: string;

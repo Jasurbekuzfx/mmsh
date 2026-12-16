@@ -19,6 +19,7 @@ const createUserSchema = z.object({
   telegramId: z.string().optional().nullable(),
   phone: z.string().optional().nullable(),
   role: z.nativeEnum(UserRole).default(UserRole.USER),
+  canPostCargo: z.boolean().optional(),
   password: z.string().min(4).optional(),
 });
 
@@ -28,6 +29,7 @@ const updateUserSchema = z.object({
   phone: z.string().optional().nullable(),
   role: z.nativeEnum(UserRole).optional(),
   isBlocked: z.boolean().optional(),
+  canPostCargo: z.boolean().optional(),
   password: z.string().min(4).optional(),
 });
 
@@ -45,6 +47,7 @@ router.get('/users', async (_req: AuthRequest, res: Response) => {
         phone: true,
         role: true,
         isBlocked: true,
+        canPostCargo: true,
         isOnline: true,
         lastSeenAt: true,
         createdAt: true,
@@ -83,6 +86,7 @@ router.post('/users', async (req: AuthRequest, res: Response) => {
         telegramId: rest.telegramId?.trim() || null,
         phone: rest.phone?.trim() || null,
         role: rest.role,
+        canPostCargo: rest.canPostCargo ?? true,
         passwordHash,
       },
       select: {
@@ -94,6 +98,7 @@ router.post('/users', async (req: AuthRequest, res: Response) => {
         phone: true,
         role: true,
         isBlocked: true,
+        canPostCargo: true,
         isOnline: true,
         createdAt: true,
       },
@@ -154,6 +159,7 @@ router.patch('/users/:id', async (req: AuthRequest, res: Response) => {
         phone: true,
         role: true,
         isBlocked: true,
+        canPostCargo: true,
         isOnline: true,
         lastSeenAt: true,
       },

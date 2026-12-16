@@ -181,6 +181,13 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
 // POST /api/cargos — Create a new cargo
 router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
   try {
+    if (req.user!.role !== UserRole.ADMIN && !req.user!.canPostCargo) {
+      res.status(403).json({
+        error: 'Sizda yuk joylashtirish ruxsati yo‘q. Administratorga murojaat qiling.',
+      });
+      return;
+    }
+
     const parsed = cargoCreateSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
